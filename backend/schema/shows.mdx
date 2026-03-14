@@ -1,0 +1,85 @@
+---
+title: Shows Table
+description: TV show metadata and external source integration
+---
+
+## Table Structure
+
+The `shows` table stores TV show metadata primarily sourced from TMDB (The Movie Database).
+
+## Fields
+
+### External Source Integration
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `externalSource` | `string` | Source system identifier (e.g., "tmdb") |
+| `externalId` | `string` | ID in the external system |
+
+### Basic Metadata
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `title` | `string` | Show title (localized) |
+| `originalTitle` | `string?` | Original title in source language |
+| `year` | `number?` | Release year |
+| `overview` | `string?` | Show description/synopsis |
+
+### Media Assets
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `posterUrl` | `string?` | Poster image URL |
+| `backdropUrl` | `string?` | Backdrop/banner image URL |
+
+### Classification
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `genreIds` | `number[]?` | Array of TMDB genre IDs |
+| `originalLanguage` | `string?` | ISO language code |
+| `originCountries` | `string[]?` | Array of country codes |
+
+### TMDB Metrics
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `tmdbPopularity` | `number?` | TMDB popularity score |
+| `tmdbVoteAverage` | `number?` | Average rating on TMDB |
+| `tmdbVoteCount` | `number?` | Number of ratings on TMDB |
+
+### System Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `searchText` | `string` | Indexed text for search (required) |
+| `createdAt` | `number` | Record creation timestamp |
+| `updatedAt` | `number` | Last update timestamp |
+
+## Indexes
+
+### Standard Indexes
+
+- `by_external` - Compound index on `[externalSource, externalId]`
+  - Ensures uniqueness and fast lookups by external reference
+  - Used to prevent duplicate imports
+
+### Search Index
+
+- `search_shows` - Full-text search configuration
+  - **Search field**: `searchText`
+  - **Filter fields**: `externalSource`
+  - Enables filtering search results by data source
+
+## Usage Notes
+
+- All shows must have `title`, `searchText`, `createdAt`, and `updatedAt`
+- The `externalSource` and `externalId` combination must be unique
+- Search text typically includes title, original title, and other searchable metadata
+- TMDB fields are optional to support other potential data sources
+
+## Related Tables
+
+- [watchStates](/backend/schema/tracking#watchstates) - User watch status for shows
+- [reviews](/backend/schema/tracking#reviews) - User reviews of shows
+- [showEmbeddings](/backend/schema/embeddings#showembeddings) - Vector embeddings for recommendations

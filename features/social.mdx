@@ -1,0 +1,472 @@
+---
+title: Social Features
+description: Connect with friends, share your activity, and discover what others are watching
+---
+
+Plotlist's social features help you connect with other TV fans, share your viewing activity, and discover shows through your network.
+
+## Following System
+
+Follow other users to see their activity in your feed and allow them to see yours.
+
+### Following a User
+
+```typescript
+await ctx.runMutation(api.follows.follow, {
+  userIdToFollow: "k68def456..."
+});
+```
+
+### Unfollowing
+
+```typescript
+await ctx.runMutation(api.follows.unfollow, {
+  userIdToUnfollow: "k68def456..."
+});
+```
+
+### Follower Counts
+
+Follower and following counts are automatically maintained on user profiles:
+
+```typescript
+// From convex/follows.ts:29-40
+const followee = await ctx.db.get(args.userIdToFollow);
+if (followee) {
+  await Promise.all([
+    ctx.db.patch(user._id, {
+      countsFollowing: (user.countsFollowing ?? 0) + 1,
+    }),
+    ctx.db.patch(followee._id, {
+      countsFollowers: (followee.countsFollowers ?? 0) + 1,
+    }),
+  ]);
+}
+```
+
+### Listing Followers & Following
+
+```typescript
+// Get followers with user details
+const followers = await ctx.runQuery(api.follows.listFollowersDetailed, {
+  userId: "k68def456...",
+  paginationOpts: { numItems: 20, cursor: null }
+});
+
+// Get following with user details
+const following = await ctx.runQuery(api.follows.listFollowingDetailed, {
+  userId: "k68def456...",
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+### Checking Follow Status
+
+```typescript
+const isFollowing = await ctx.runQuery(api.follows.isFollowing, {
+  userId: "k68def456..."
+});
+```
+
+## Social Feed
+
+Your feed shows activity from users you follow, including reviews and watch logs.
+
+### Feed Architecture
+
+Plotlist uses a **fan-out-on-write** approach for feeds:
+
+1. When a user creates a review or log, feed items are written to:
+   - Their own feed
+   - All their followers' feeds (up to 500)
+2. Each user's feed is pre-computed and ready to query
+3. No expensive joins needed at read time
+
+From `convex/watchLogs.ts:38-56`:
+
+```typescript
+const followers = await ctx.db
+  .query("follows")
+  .withIndex("by_followee_createdAt", (q) => q.eq("followeeId", user._id))
+  .collect();
+const followerIds = followers.slice(0, 500).map((f) => f.followerId);
+const feedOwners = [user._id, ...followerIds];
+await Promise.all(
+  feedOwners.map((ownerId) =>
+    ctx.db.insert("feedItems", {
+      ownerId,
+      actorId: user._id,
+      type: "log",
+      targetId: logId,
+      showId: args.showId,
+      timestamp: args.watchedAt,
+      createdAt: now,
+    }),
+  ),
+);
+```
+
+### Querying Your Feed
+
+```typescript
+const feed = await ctx.runQuery(api.feed.listForUser, {
+  paginationOpts: { numItems: 25, cursor: null }
+});
+
+// Returns hydrated feed items with:
+// - review or log data
+// - user information
+// - show details
+// - user avatars
+```
+
+### Feed Item Types
+
+<CardGroup cols={2}>
+  <Card title="Reviews" icon="star">
+    Show-level reviews from followed users
+  </Card>
+  <Card title="Watch Logs" icon="eye">
+    Episode watches and activity
+  </Card>
+</CardGroup>
+
+<Note>
+  Episode ratings are **not** included in feeds. Only show-level reviews appear socially.
+</Note>
+
+### Feed Hydration
+
+The feed automatically hydrates related data:
+
+```typescript
+// From convex/feed.ts:8-58
+async function hydrateFeed(ctx: any, items: any[]) {
+  const actorIds = new Set<Id<"users">>();
+  const showIds = new Set<Id<"shows">>();
+
+  for (const item of items) {
+    actorIds.add(item.actorId);
+    showIds.add(item.showId);
+  }
+
+  const [actors, shows] = await Promise.all([
+    Promise.all(Array.from(actorIds).map((id) => ctx.db.get(id))),
+    Promise.all(Array.from(showIds).map((id) => ctx.db.get(id))),
+  ]);
+  
+  // Maps data and fetches avatar URLs
+  // Returns fully hydrated feed items
+}
+```
+
+## Contact Sync
+
+Find friends from your phone contacts who are on Plotlist.
+
+### How It Works
+
+1. **Privacy-first**: Phone numbers are hashed using SHA-256 before being sent
+2. **Matching**: Hashes are compared against registered users' phone hashes
+3. **Deduplication**: Multiple contacts with same number are merged
+4. **Limits**: Up to 2,000 contacts can be synced
+
+### Syncing Contacts
+
+```typescript
+const result = await ctx.runAction(api.contacts.syncSnapshot, {
+  entries: [
+    {
+      sourceRecordId: "contact_123",
+      displayName: "Jane Doe",
+      phone: "+1-555-0123"
+    },
+    // ... more contacts
+  ]
+});
+
+// Returns:
+// {
+//   totalCount: 150,
+//   matchedCount: 12,    // Friends found on Plotlist
+//   inviteCount: 138,    // Can be invited
+//   invitedCount: 0,
+//   syncedAt: 1234567890
+// }
+```
+
+### Phone Number Normalization
+
+From `convex/contacts.ts:118-132`:
+
+```typescript
+const deduped = new Map<string, SyncEntry>();
+for (const entry of args.entries.slice(0, CONTACT_SYNC_LIMIT)) {
+  const normalizedPhone = normalizePhoneNumber(entry.phone);
+  if (!normalizedPhone) {
+    continue;
+  }
+  const contactHash = await hashPhoneNumber(normalizedPhone);
+  if (!deduped.has(contactHash)) {
+    deduped.set(contactHash, {
+      sourceRecordId: entry.sourceRecordId,
+      displayName: entry.displayName?.trim() || "Unknown contact",
+      contactHash,
+    });
+  }
+}
+```
+
+### Viewing Matched Contacts
+
+```typescript
+const matches = await ctx.runQuery(api.contacts.getMatches, {
+  limit: 20
+});
+// Returns user previews with follow status
+```
+
+### Inviting Non-Users
+
+```typescript
+// Get invite candidates
+const candidates = await ctx.runQuery(api.contacts.getInviteCandidates, {
+  limit: 20
+});
+
+// Send invite
+await ctx.runMutation(api.contacts.sendInvite, {
+  entryId: candidates[0].entryId
+});
+```
+
+### Searching Contacts
+
+```typescript
+const results = await ctx.runQuery(api.contacts.searchInviteCandidates, {
+  text: "john",
+  limit: 10
+});
+```
+
+### Sync Status
+
+```typescript
+const status = await ctx.runQuery(api.contacts.getStatus, {});
+// {
+//   hasSynced: true,
+//   totalCount: 150,
+//   matchedCount: 12,
+//   inviteCount: 138,
+//   invitedCount: 5,
+//   lastSyncedAt: 1234567890
+// }
+```
+
+### Clearing Sync Data
+
+```typescript
+await ctx.runMutation(api.contacts.clearSync, {});
+```
+
+<Warning>
+  Contact sync is rate-limited to **6 syncs per 10 minutes** per user to prevent abuse.
+</Warning>
+
+## Likes & Comments
+
+Engage with reviews, logs, and lists through likes and comments.
+
+### Liking Content
+
+```typescript
+// Toggle a like (creates if doesn't exist, removes if exists)
+const result = await ctx.runMutation(api.likes.toggle, {
+  targetType: "review",
+  targetId: "j57abc123..."
+});
+
+// result.liked = true if liked, false if unliked
+```
+
+### Supported Target Types
+
+- `review`: Show reviews
+- `log`: Watch logs  
+- `list`: Custom lists
+
+### Listing Likes
+
+```typescript
+const likes = await ctx.runQuery(api.likes.listForTarget, {
+  targetType: "review",
+  targetId: "j57abc123...",
+  limit: 50
+});
+```
+
+### Checking Like Status
+
+```typescript
+const myLike = await ctx.runQuery(api.likes.getForUserTarget, {
+  targetType: "review",
+  targetId: "j57abc123..."
+});
+
+const hasLiked = myLike !== null;
+```
+
+### Adding Comments
+
+```typescript
+await ctx.runMutation(api.comments.add, {
+  targetType: "review",
+  targetId: "j57abc123...",
+  text: "Great review! I totally agree about the finale."
+});
+```
+
+### Listing Comments
+
+```typescript
+const comments = await ctx.runQuery(api.comments.listForTarget, {
+  targetType: "review",
+  targetId: "j57abc123...",
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+### Deleting Comments
+
+```typescript
+await ctx.runMutation(api.comments.deleteComment, {
+  commentId: "m89xyz789..."
+});
+```
+
+<Info>
+  Comments are limited to **1,000 characters** and are rate-limited to **10 per minute**.
+</Info>
+
+## Profile Visibility
+
+Control who can see different parts of your profile.
+
+### Visibility Levels
+
+- `public`: Everyone can see
+- `followers`: Only your followers can see
+- `mutual`: Only users you follow back can see
+- `private`: Only you can see
+
+### Configurable Sections
+
+- Watchlist
+- Watching list
+- Completed list
+- Reviews
+- Watch logs
+- Lists
+
+### Setting Visibility
+
+Visibility settings are stored in the user profile:
+
+```typescript
+user.profileVisibility = {
+  watchlist: "public",
+  watching: "followers",
+  completed: "public",
+  reviews: "public",
+  logs: "followers",
+  lists: "public"
+}
+```
+
+### Access Control
+
+From `convex/profileVisibility.ts`, the system checks:
+
+1. If viewer is the owner → always allowed
+2. If content is public → allowed
+3. If viewer is not authenticated → denied
+4. If content requires followers → check if viewer follows owner
+5. If content requires mutual → check if owner follows viewer back
+
+## Database Schema
+
+From `convex/schema.ts`:
+
+```typescript
+follows: defineTable({
+  followerId: v.id("users"),
+  followeeId: v.id("users"),
+  createdAt: v.number(),
+})
+  .index("by_follower_createdAt", ["followerId", "createdAt"])
+  .index("by_followee_createdAt", ["followeeId", "createdAt"])
+  .index("by_pair", ["followerId", "followeeId"])
+
+feedItems: defineTable({
+  ownerId: v.id("users"),
+  actorId: v.id("users"),
+  type: v.union(v.literal("review"), v.literal("log")),
+  targetId: v.string(),
+  showId: v.id("shows"),
+  timestamp: v.number(),
+  createdAt: v.number(),
+})
+  .index("by_owner_timestamp", ["ownerId", "timestamp"])
+  .index("by_target", ["type", "targetId"])
+
+contactSyncEntries: defineTable({
+  ownerId: v.id("users"),
+  sourceRecordId: v.optional(v.string()),
+  displayName: v.string(),
+  contactHash: v.string(),
+  matchedUserId: v.optional(v.id("users")),
+  invitedAt: v.optional(v.number()),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+
+likes: defineTable({
+  userId: v.id("users"),
+  targetType: TargetType,
+  targetId: v.string(),
+  createdAt: v.number(),
+})
+
+comments: defineTable({
+  authorId: v.id("users"),
+  targetType: TargetType,
+  targetId: v.string(),
+  text: v.string(),
+  createdAt: v.number(),
+})
+```
+
+## Rate Limits
+
+<Warning>
+  Social actions are rate-limited to prevent spam:
+  
+  - **Follow/Unfollow**: 30 per minute
+  - **Contact Sync**: 6 per 10 minutes
+  - **Comments**: 10 per minute
+  - **Likes**: 60 per minute
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Watch Tracking" icon="tv" href="/features/tracking">
+    Track your viewing progress
+  </Card>
+  <Card title="Discovery" icon="compass" href="/features/discovery">
+    Find new shows through friends
+  </Card>
+  <Card title="Release Calendar" icon="calendar" href="/features/calendar">
+    See what friends are watching tonight
+  </Card>
+</CardGroup>

@@ -1,0 +1,171 @@
+---
+title: "Components Overview"
+description: "Reusable UI components built with React Native and NativeWind"
+---
+
+## Component Architecture
+
+Plotlist's UI is built with a library of reusable React Native components styled with NativeWind (Tailwind CSS for React Native). All components follow consistent patterns for styling, interaction, and state management.
+
+## Directory Structure
+
+Components are located in `source/components/` with the following organization:
+
+```
+components/
+├── Auth Components
+│   ├── AuthGate.tsx
+│   ├── AuthErrorBoundary.tsx
+│   └── OnboardingHeader.tsx
+│
+├── Show Components
+│   ├── Poster.tsx
+│   ├── ShowRow.tsx
+│   ├── EpisodeGuide.tsx
+│   ├── StatusSelector.tsx
+│   ├── SimilarShowCard.tsx
+│   ├── VideoPlayer.tsx
+│   ├── VideoPlayerModal.tsx
+│   └── TasteMatchSummary.tsx
+│
+├── Social Components
+│   ├── UserRow.tsx
+│   ├── FeedItem.tsx
+│   ├── ReviewRow.tsx
+│   ├── ListRow.tsx
+│   ├── Comments.tsx
+│   ├── ContactsSyncCard.tsx
+│   └── ContactInviteRow.tsx
+│
+├── Form Components
+│   ├── TextField.tsx
+│   ├── PrimaryButton.tsx
+│   ├── SecondaryButton.tsx
+│   ├── StarRating.tsx
+│   ├── FilterDropdown.tsx
+│   ├── FilterChips.tsx
+│   ├── SegmentedControl.tsx
+│   ├── SortPicker.tsx
+│   └── AvatarCropModal.tsx
+│
+└── Shared Components
+    ├── Screen.tsx
+    ├── Avatar.tsx
+    ├── LoadingScreen.tsx
+    ├── EmptyState.tsx
+    └── ActionSheet.tsx
+```
+
+## Styling with NativeWind
+
+All components use NativeWind's `className` prop for styling with Tailwind utility classes:
+
+```tsx
+<View className="rounded-2xl border border-dark-border bg-dark-card p-4">
+  <Text className="text-base font-semibold text-text-primary">
+    Hello World
+  </Text>
+</View>
+```
+
+### Design Tokens
+
+The app uses custom color tokens defined in the Tailwind config:
+
+- **Brand**: `brand-500`, `brand-600` (sky blue)
+- **Dark theme**: `dark-card`, `dark-border`, `dark-elevated`, `dark-hover`
+- **Text**: `text-primary`, `text-secondary`, `text-tertiary`
+- **Status**: `status-danger` (red for errors)
+
+## Component Patterns
+
+### Haptic Feedback
+
+All interactive components provide haptic feedback using `expo-haptics`:
+
+```tsx
+import * as Haptics from "expo-haptics";
+
+const handlePress = () => {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  // Handle action
+};
+```
+
+### Navigation
+
+Components use `expo-router` for navigation:
+
+```tsx
+import { useRouter } from "expo-router";
+
+const router = useRouter();
+router.push(`/show/${showId}`);
+```
+
+### Animations
+
+Many components use `react-native-reanimated` for smooth animations:
+
+```tsx
+import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
+
+const animatedStyle = useAnimatedStyle(() => ({
+  transform: [{ scale: scale.value }],
+}));
+```
+
+### Data Fetching
+
+Components connect to Convex backend using hooks:
+
+```tsx
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../convex/_generated/api";
+
+const data = useQuery(api.shows.get, { id: showId });
+const updateShow = useMutation(api.shows.update);
+```
+
+## Reusable Composition
+
+Components are designed to be composable. For example, `UserRow` uses `Avatar` and `TasteMatchSummary`:
+
+```tsx
+<UserRow
+  userId={userId}
+  displayName="Jane Doe"
+  avatarUrl="https://..."
+  taste={{
+    percent: 87,
+    sharedFavoriteShows: [...]
+  }}
+/>
+```
+
+## Accessibility
+
+Components follow React Native accessibility best practices:
+
+- Pressable areas have appropriate `hitSlop` for touch targets
+- Text components use `numberOfLines` for truncation
+- Modals have `onRequestClose` handlers
+- Interactive elements provide haptic feedback
+
+## Performance
+
+Components are optimized for performance:
+
+- Large lists use `FlashList` from `@shopify/flash-list`
+- Heavy components are wrapped with `memo()` (e.g., `EpisodeGuide`)
+- Images use `expo-image` with caching and transitions
+- Callbacks use `useCallback` to prevent unnecessary re-renders
+
+## Next Steps
+
+Explore specific component categories:
+
+- [Auth Components](/components/auth) - Authentication and onboarding
+- [Show Components](/components/shows) - TV show display and interaction
+- [Social Components](/components/social) - User profiles and social features
+- [Form Components](/components/forms) - Input fields and controls

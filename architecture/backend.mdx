@@ -1,0 +1,659 @@
+---
+title: 'Backend Architecture'
+description: 'Convex backend structure with queries, mutations, actions, and cron jobs'
+---
+
+## Convex Backend Overview
+
+Plotlist's backend is entirely powered by [Convex](https://convex.dev), a serverless backend platform that provides:
+
+- **Database**: Real-time NoSQL document store
+- **Queries**: Read data with automatic subscriptions
+- **Mutations**: Write data with ACID transactions  
+- **Actions**: Execute server-side code with external API calls
+- **Cron Jobs**: Scheduled background tasks
+- **File Storage**: Built-in file upload and storage
+- **Authentication**: Integrated auth system
+
+## Backend File Structure
+
+```text
+convex/
+├── _generated/           # Auto-generated TypeScript types
+│   ├── api.d.ts         # API type definitions
+│   ├── dataModel.d.ts   # Database schema types
+│   └── server.d.ts      # Server runtime types
+│
+├── schema.ts            # Database schema definition
+├── auth.config.ts       # Authentication configuration
+├── auth.ts              # Auth queries and mutations
+├── crons.ts             # Scheduled cron jobs
+│
+├── users.ts             # User profile operations
+├── shows.ts             # Show catalog and TMDB integration
+├── watchStates.ts       # Track/watching/completed status
+├── watchLogs.ts         # Watch log entries
+├── episodeProgress.ts   # Episode-level tracking
+│
+├── reviews.ts           # Reviews and ratings
+├── follows.ts           # Social following
+├── likes.ts             # Likes on reviews/logs/lists
+├── comments.ts          # Comments on content
+├── lists.ts             # User-curated lists
+├── listItems.ts         # Items in lists
+├── feed.ts              # Activity feed generation
+│
+├── contacts.ts          # Contact sync and matching
+├── people.ts            # User search and discovery
+├── releaseCalendar.ts   # Release calendar data
+├── reports.ts           # Content moderation
+│
+├── embeddings.ts        # AI recommendation engine
+├── embeddingUtils.ts    # Embedding helper functions
+├── trending.ts          # Trending show calculations
+│
+├── tmdbImport.ts        # Bulk TMDB catalog import
+├── tmdbEpisodes.ts      # Episode/season data caching
+├── maintenance.ts       # Background maintenance jobs
+├── rateLimit.ts         # Rate limiting utilities
+├── storage.ts           # File upload handlers
+└── utils.ts             # Shared utilities
+```
+
+## Function Types
+
+### Queries (Read Operations)
+
+Queries are **read-only** functions that:
+- Cannot modify the database
+- Automatically subscribe clients to changes
+- Are cached and optimized by Convex
+- Run transactionally (always see consistent data)
+
+**Example** from `convex/watchStates.ts`:
+
+```typescript
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+
+export const listByStatus = query({
+  args: { status: v.union(
+    v.literal("watchlist"),
+    v.literal("watching"),
+    v.literal("completed"),
+    v.literal("dropped")
+  )},
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    
+    const user = await getCurrentUser(ctx);
+    
+    return await ctx.db
+      .query("watchStates")
+      .withIndex("by_user_updatedAt", (q) => 
+        q.eq("userId", user._id)
+      )
+      .filter((q) => q.eq(q.field("status"), args.status))
+      .order("desc")
+      .collect();
+  },
+});
+```
+
+**Key characteristics**:
+- Defined with `query()` from `_generated/server`
+- Accept typed arguments via `args`
+- Access database via `ctx.db`
+- Check auth via `ctx.auth.getUserIdentity()`
+
+### Mutations (Write Operations)
+
+Mutations **modify the database** with:
+- ACID transaction guarantees
+- Automatic validation
+- Optimistic updates on the client
+- Real-time propagation to subscribed clients
+
+**Example** from `convex/follows.ts`:
+
+```typescript
+import { mutation } from "./_generated/server";
+import { v } from "convex/values";
+
+export const create = mutation({
+  args: { followeeId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    
+    const user = await getCurrentUser(ctx);
+    
+    // Check if already following
+    const existing = await ctx.db
+      .query("follows")
+      .withIndex("by_pair", (q) => 
+        q.eq("followerId", user._id).eq("followeeId", args.followeeId)
+      )
+      .unique();
+    
+    if (existing) return existing._id;
+    
+    // Create follow relationship
+    const followId = await ctx.db.insert("follows", {
+      followerId: user._id,
+      followeeId: args.followeeId,
+      createdAt: Date.now(),
+    });
+    
+    // Update follower counts
+    await ctx.db.patch(user._id, {
+      countsFollowing: (user.countsFollowing ?? 0) + 1,
+    });
+    
+    const followee = await ctx.db.get(args.followeeId);
+    if (followee) {
+      await ctx.db.patch(args.followeeId, {
+        countsFollowers: (followee.countsFollowers ?? 0) + 1,
+      });
+    }
+    
+    return followId;
+  },
+});
+```
+
+**Key characteristics**:
+- Defined with `mutation()` from `_generated/server`
+- Can read and write to database
+- All changes are atomic (all or nothing)
+- Triggers real-time updates to all subscribed queries
+
+### Actions (External API Calls)
+
+Actions can:
+- Call external APIs (TMDB, Twilio, Gemini)
+- Make HTTP requests
+- Run longer operations
+- Schedule mutations and queries
+
+**Example** from `convex/shows.ts`:
+
+```typescript
+import { action } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+
+export const fetchFromTMDB = action({
+  args: { externalId: v.string() },
+  handler: async (ctx, args) => {
+    const tmdbApiKey = process.env.TMDB_API_KEY;
+    if (!tmdbApiKey) throw new Error("TMDB_API_KEY not configured");
+    
+    // Call external API
+    const response = await fetch(
+      `https://api.themoviedb.org/3/tv/${args.externalId}?api_key=${tmdbApiKey}`
+    );
+    
+    if (!response.ok) {
+      throw new Error(`TMDB API error: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    
+    // Store in database via mutation
+    await ctx.runMutation(internal.shows.upsertFromTMDB, {
+      tmdbData: data,
+    });
+    
+    return data;
+  },
+});
+```
+
+**Key characteristics**:
+- Defined with `action()` from `_generated/server`
+- Cannot directly access `ctx.db`
+- Must schedule mutations via `ctx.runMutation()`
+- Can schedule queries via `ctx.runQuery()`
+- Have access to environment variables
+
+### Internal Functions
+
+Internal functions can only be called from backend code (not from client):
+
+```typescript
+import { internalMutation } from "./_generated/server";
+
+export const upsertFromTMDB = internalMutation({
+  args: { tmdbData: v.any() },
+  handler: async (ctx, args) => {
+    // Only callable from actions/crons, not from client
+    // ...
+  },
+});
+```
+
+Use cases:
+- Background jobs triggered by crons
+- Operations called from actions
+- Mutations that shouldn't be exposed to clients
+
+## Cron Jobs
+
+Scheduled background tasks are defined in `convex/crons.ts:1-63`:
+
+```typescript
+import { cronJobs } from "convex/server";
+import { internal } from "./_generated/api";
+
+const crons = cronJobs();
+
+// Run every 6 hours
+crons.interval(
+  "cleanup expired tmdb cache",
+  { hours: 6 },
+  internal.maintenance.cleanupTmdbCache,
+  {},
+);
+
+// Run at specific times (cron syntax)
+crons.cron(
+  "full show catalog refresh",
+  "0 9 * * 0", // Sunday at 9am
+  internal.maintenance.scheduleFullShowCatalogRefresh,
+  {},
+);
+
+export default crons;
+```
+
+### Active Cron Jobs
+
+| Job Name | Schedule | Function | Purpose |
+|----------|----------|----------|----------|
+| cleanup expired tmdb cache | Every 6 hours | `maintenance.cleanupTmdbCache` | Remove stale TMDB cache entries |
+| hot show catalog refresh | `10 */6 * * *` | `maintenance.scheduleHotShowCatalogRefresh` | Update popular shows |
+| hot embedding refresh | `45 */6 * * *` | `maintenance.scheduleEmbeddingRefresh` | Refresh show embeddings |
+| hot episode cache refresh | `20 */12 * * *` | `maintenance.scheduleHotEpisodeCacheRefresh` | Update episode data |
+| full show catalog refresh | `0 9 * * 0` | `maintenance.scheduleFullShowCatalogRefresh` | Weekly full catalog update |
+| full embedding refresh | `30 10 * * 0` | `maintenance.scheduleEmbeddingRefresh` | Weekly embedding regeneration |
+| full episode cache refresh | `0 12 * * 0` | `maintenance.scheduleFullEpisodeCacheRefresh` | Weekly episode refresh |
+| tracked release refresh | `40 */6 * * *` | `releaseCalendar.scheduleStaleTrackedShowRefresh` | Update release calendar |
+
+See `convex/maintenance.ts` for implementation details.
+
+## Database Operations
+
+### Querying Data
+
+```typescript
+// Get by ID
+const show = await ctx.db.get(showId);
+
+// Query with index
+const results = await ctx.db
+  .query("watchStates")
+  .withIndex("by_user_updatedAt", (q) => 
+    q.eq("userId", userId)
+  )
+  .order("desc")
+  .collect();
+
+// Get first result
+const unique = await ctx.db
+  .query("follows")
+  .withIndex("by_pair", (q) => 
+    q.eq("followerId", follower).eq("followeeId", followee)
+  )
+  .unique();
+
+// Filter results
+const filtered = await ctx.db
+  .query("reviews")
+  .withIndex("by_show_createdAt", (q) => q.eq("showId", showId))
+  .filter((q) => q.eq(q.field("spoiler"), false))
+  .collect();
+```
+
+### Writing Data
+
+```typescript
+// Insert
+const id = await ctx.db.insert("reviews", {
+  authorId: user._id,
+  showId: showId,
+  rating: 4.5,
+  reviewText: "Great show!",
+  spoiler: false,
+  createdAt: Date.now(),
+});
+
+// Update
+await ctx.db.patch(reviewId, {
+  rating: 5.0,
+  updatedAt: Date.now(),
+});
+
+// Delete
+await ctx.db.delete(reviewId);
+```
+
+### Search
+
+Convex supports full-text search via search indexes:
+
+```typescript
+const results = await ctx.db
+  .query("shows")
+  .withSearchIndex("search_shows", (q) => 
+    q.search("searchText", searchQuery)
+  )
+  .collect();
+```
+
+See `convex/schema.ts:76-79,101-104` for search index definitions.
+
+### Vector Search
+
+For AI-powered recommendations:
+
+```typescript
+const similar = await ctx.db
+  .query("showEmbeddings")
+  .withVectorIndex("by_similarity_embedding", (q) =>
+    q.similar("similarityEmbedding", queryEmbedding, 20)
+      .filter((f) => f.eq("embeddingVersion", "v1"))
+  )
+  .collect();
+```
+
+See `convex/embeddings.ts` for recommendation logic.
+
+## Authentication
+
+Authentication is handled by Convex Auth with Twilio OTP:
+
+### Configuration (`convex/auth.config.ts`)
+
+```typescript
+import Phone from "@convex-dev/auth/providers/Phone";
+import { convexAuth } from "@convex-dev/auth/server";
+
+export const { auth, signIn, signOut, store } = convexAuth({
+  providers: [
+    Phone({
+      maxAge: 60 * 15, // 15 minutes
+    }),
+  ],
+});
+```
+
+### Auth Checks
+
+All authenticated functions should verify the user:
+
+```typescript
+export const myQuery = query({
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    
+    const user = await getCurrentUser(ctx);
+    // ... rest of logic
+  },
+});
+```
+
+See `convex/users.ts` for `getCurrentUser()` helper.
+
+### Admin Checks
+
+Some operations require admin privileges:
+
+```typescript
+const user = await getCurrentUser(ctx);
+if (!user.isAdmin) {
+  throw new Error("Admin access required");
+}
+```
+
+See `convex/reports.ts` for moderation functions.
+
+## Rate Limiting
+
+Rate limiting prevents abuse of mutations. See `convex/rateLimit.ts:1-47`:
+
+```typescript
+import { rateLimit } from "./rateLimit";
+
+export const createReview = mutation({
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx);
+    
+    // Limit to 10 reviews per minute
+    await rateLimit(ctx, `review:${user._id}`, 10, 60000);
+    
+    // ... create review
+  },
+});
+```
+
+**Parameters**:
+- `key`: Unique identifier (usually includes userId)
+- `limit`: Max operations allowed
+- `windowMs`: Time window in milliseconds
+
+## File Storage
+
+Convex provides built-in file storage for avatars and images:
+
+```typescript
+import { mutation } from "./_generated/server";
+
+export const generateUploadUrl = mutation({
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const saveAvatar = mutation({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx);
+    
+    // Delete old avatar if exists
+    if (user.avatarStorageId) {
+      await ctx.storage.delete(user.avatarStorageId);
+    }
+    
+    // Update user with new avatar
+    await ctx.db.patch(user._id, {
+      avatarStorageId: args.storageId,
+    });
+  },
+});
+```
+
+See `convex/storage.ts` for file upload implementation.
+
+## External API Integration
+
+### TMDB Integration
+
+Show metadata comes from The Movie Database:
+
+**Key operations**:
+- Search shows: `convex/shows.ts`
+- Fetch show details: `convex/shows.ts`  
+- Get episode data: `convex/tmdbEpisodes.ts`
+- Bulk import: `convex/tmdbImport.ts`
+
+**Caching strategy**:
+- Search results: `tmdbSearchCache` (1 hour TTL)
+- Show details: `tmdbDetailsCache` (24 hour TTL)
+- List results: `tmdbListCache` (6 hour TTL)
+
+### Twilio Integration
+
+SMS OTP for authentication:
+
+```typescript
+// In convex/phone.ts
+export const sendOTP = action({
+  args: { phone: v.string() },
+  handler: async (ctx, args) => {
+    const client = twilio(
+      process.env.TWILIO_ACCOUNT_SID,
+      process.env.TWILIO_AUTH_TOKEN
+    );
+    
+    await client.verify
+      .v2.services(process.env.TWILIO_VERIFY_SERVICE_SID)
+      .verifications.create({
+        to: args.phone,
+        channel: 'sms',
+      });
+  },
+});
+```
+
+### Gemini Integration
+
+AI embeddings for recommendations:
+
+```typescript
+// In convex/embeddingUtils.ts
+export async function generateEmbedding(text: string) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${process.env.GEMINI_API_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: { parts: [{ text }] } }),
+    }
+  );
+  
+  const data = await response.json();
+  return data.embedding.values;
+}
+```
+
+See `convex/embeddings.ts` for the recommendation engine.
+
+## Type Safety
+
+Convex automatically generates TypeScript types:
+
+```typescript
+// In client code
+import { api } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+
+// Fully typed API calls
+const shows = useQuery(api.watchStates.listByStatus, { 
+  status: "watching" // Type-checked!
+});
+
+// Type-safe document references
+type Show = Doc<"shows">;
+type ShowId = Id<"shows">;
+```
+
+**Auto-generated files**:
+- `convex/_generated/api.d.ts` - All function signatures
+- `convex/_generated/dataModel.d.ts` - Database types
+- `convex/_generated/server.d.ts` - Server runtime types
+
+Regenerate with: `npx convex codegen`
+
+## Error Handling
+
+Throw errors to return them to the client:
+
+```typescript
+export const myMutation = mutation({
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx);
+    
+    if (!user.isAdmin) {
+      throw new Error("Admin access required");
+    }
+    
+    const existing = await ctx.db.get(args.id);
+    if (!existing) {
+      throw new Error("Not found");
+    }
+    
+    // ... rest of logic
+  },
+});
+```
+
+Client receives the error:
+
+```typescript
+try {
+  await mutation({ id: "123" });
+} catch (error) {
+  console.error(error.message); // "Not found"
+}
+```
+
+## Development Workflow
+
+### Local Development
+
+```bash
+# Start Convex in dev mode
+npx convex dev
+
+# This will:
+# 1. Push schema to Convex cloud
+# 2. Generate TypeScript types
+# 3. Watch for changes and hot-reload
+# 4. Tail logs in terminal
+```
+
+### Deployment
+
+```bash
+# Deploy to production
+npx convex deploy
+
+# Set environment variables
+npx convex env set TMDB_API_KEY your_key_here
+```
+
+### Logs and Debugging
+
+```typescript
+// Use console.log in backend functions
+export const myQuery = query({
+  handler: async (ctx) => {
+    console.log("Query called!"); // Appears in terminal
+    // ...
+  },
+});
+```
+
+Logs appear in:
+- Local: Terminal running `npx convex dev`
+- Production: Convex dashboard
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Data Model" icon="database" href="/architecture/data-model">
+    Explore the complete database schema
+  </Card>
+  <Card title="Client Architecture" icon="mobile" href="/architecture/client">
+    Learn about the Expo + React Native client
+  </Card>
+  <Card title="API Reference" icon="code" href="/backend/users">
+    Browse all Convex functions
+  </Card>
+  <Card title="Convex Documentation" icon="book" href="https://docs.convex.dev">
+    Official Convex documentation
+  </Card>
+</CardGroup>

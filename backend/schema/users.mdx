@@ -1,0 +1,88 @@
+---
+title: Users Table
+description: User accounts, profiles, and authentication schema
+---
+
+## Table Structure
+
+The `users` table stores user accounts with Convex Auth integration and Plotlist-specific profile data.
+
+## Fields
+
+### Authentication Fields (Convex Auth)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string?` | User's full name |
+| `image` | `string?` | Profile image URL |
+| `email` | `string?` | Email address |
+| `emailVerificationTime` | `number?` | Timestamp of email verification |
+| `phone` | `string?` | Phone number |
+| `phoneVerificationTime` | `number?` | Timestamp of phone verification |
+| `phoneHash` | `string?` | Hashed phone number for lookups |
+| `isAnonymous` | `boolean?` | Whether user is anonymous |
+| `isAdmin` | `boolean?` | Admin privileges flag |
+
+### Profile Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `username` | `string?` | Unique username |
+| `displayName` | `string?` | Display name shown to other users |
+| `bio` | `string?` | User biography |
+| `avatarStorageId` | `Id<"_storage">?` | Reference to avatar image in storage |
+| `searchText` | `string?` | Indexed search text for user discovery |
+| `createdAt` | `number?` | Account creation timestamp |
+| `lastSeenAt` | `number?` | Last activity timestamp |
+
+### Activity Counters
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `countsFollowers` | `number?` | Number of followers |
+| `countsFollowing` | `number?` | Number of users being followed |
+| `countsReviews` | `number?` | Total reviews written |
+| `countsLogs` | `number?` | Total watch logs |
+| `countsLists` | `number?` | Total lists created |
+| `countsWatchlist` | `number?` | Shows in watchlist |
+| `countsWatching` | `number?` | Shows currently watching |
+| `countsCompleted` | `number?` | Shows completed |
+| `countsDropped` | `number?` | Shows dropped |
+| `countsTotalShows` | `number?` | Total unique shows tracked |
+
+### Onboarding State
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `onboardingStep` | `"profile" \| "follow" \| "shows" \| "complete"?` | Current onboarding step |
+| `onboardingCompletedAt` | `number?` | Timestamp when onboarding completed |
+
+### Preferences
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `favoriteShowIds` | `Id<"shows">[]?` | Array of favorite show IDs |
+| `favoriteGenres` | `string[]?` | Array of favorite genre names |
+| `profileVisibility` | `ProfileVisibility?` | Profile visibility settings |
+| `releaseCalendarPreferences` | `object?` | Calendar preferences with `selectedProviders` array |
+
+## Indexes
+
+### Standard Indexes
+
+- `email` - Lookup by email address
+- `phone` - Lookup by phone number
+- `by_phoneHash` - Lookup by hashed phone
+- `by_username` - Lookup by username
+- `by_createdAt` - Sort users by creation date
+- `by_lastSeenAt` - Sort users by last activity
+
+### Search Index
+
+- `search_users` - Full-text search on `searchText` field
+  - No filter fields
+  - Used for user discovery and autocomplete
+
+## Related Schema
+
+See [convex/profileVisibility.ts](/backend/schema/users) for `ProfileVisibility` enum values.

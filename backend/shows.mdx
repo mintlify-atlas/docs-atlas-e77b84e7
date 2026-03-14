@@ -1,0 +1,207 @@
+---
+title: Shows
+description: Show search, ingestion, and TMDB integration
+---
+
+Functions for searching shows, importing from TMDB, and retrieving show metadata.
+
+## Queries
+
+### get
+
+Fetches a show by ID.
+
+```typescript
+const show = await ctx.runQuery(api.shows.get, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+### getByExternal
+
+Fetches a show by external source and ID.
+
+```typescript
+const show = await ctx.runQuery(api.shows.getByExternal, {
+  externalSource: "tmdb",
+  externalId: "1399"
+});
+```
+
+<ParamField path="externalSource" type="string" required>
+  External source (e.g., `"tmdb"`)
+</ParamField>
+
+<ParamField path="externalId" type="string" required>
+  External ID from the source
+</ParamField>
+
+### search
+
+Searches shows in the local database using full-text search.
+
+```typescript
+const results = await ctx.runQuery(api.shows.search, {
+  text: "breaking bad",
+  limit: 20
+});
+```
+
+<ParamField path="text" type="string" required>
+  Search query
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={20}>
+  Max results (max 50)
+</ParamField>
+
+## Actions
+
+### searchCatalog
+
+Searches shows using semantic embeddings for better results.
+
+```typescript
+const results = await ctx.runAction(api.shows.searchCatalog, {
+  text: "sci-fi shows about space exploration"
+});
+```
+
+<ParamField path="text" type="string" required>
+  Search query (supports natural language)
+</ParamField>
+
+Uses vector embeddings to find semantically similar shows.
+
+### ingestFromCatalog
+
+Imports a show from TMDB into the database.
+
+```typescript
+const showId = await ctx.runAction(api.shows.ingestFromCatalog, {
+  externalSource: "tmdb",
+  externalId: "1399",
+  title: "Game of Thrones",
+  year: 2011,
+  overview: "Nine noble families fight for control...",
+  posterUrl: "https://image.tmdb.org/t/p/w500/..."
+});
+```
+
+<ParamField path="externalSource" type="string" required>
+  Must be `"tmdb"`
+</ParamField>
+
+<ParamField path="externalId" type="string" required>
+  TMDB show ID
+</ParamField>
+
+<ParamField path="title" type="string" optional>
+  Show title (fetched from TMDB if not provided)
+</ParamField>
+
+<ParamField path="originalTitle" type="string" optional>
+  Original title
+</ParamField>
+
+<ParamField path="year" type="number" optional>
+  First air year
+</ParamField>
+
+<ParamField path="overview" type="string" optional>
+  Show description
+</ParamField>
+
+<ParamField path="posterUrl" type="string" optional>
+  Poster image URL
+</ParamField>
+
+Automatically triggers embedding generation for recommendations.
+
+## TMDB Integration
+
+### getTmdbList
+
+Fetches curated lists from TMDB.
+
+```typescript
+const popular = await ctx.runAction(api.shows.getTmdbList, {
+  category: "popular",
+  limit: 20,
+  page: 1
+});
+```
+
+<ParamField path="category" type="string" required>
+  Category: `"popular"`, `"top_rated"`, `"on_the_air"`, `"genre_drama"`, `"genre_comedy"`, `"genre_sci_fi"`, `"netflix"`, `"apple_tv"`, `"max"`, `"disney_plus"`, `"hulu"`, `"prime_video"`
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={20}>
+  Results per page (max 20)
+</ParamField>
+
+<ParamField path="page" type="number" optional default={1}>
+  Page number
+</ParamField>
+
+Results are cached for 24 hours.
+
+### getExtendedDetails
+
+Fetches extended show details from TMDB including cast, crew, seasons, videos, and streaming providers.
+
+```typescript
+const details = await ctx.runAction(api.shows.getExtendedDetails, {
+  externalId: "1399"
+});
+```
+
+<ParamField path="externalId" type="string" required>
+  TMDB show ID
+</ParamField>
+
+Returns:
+- Cast and crew
+- Seasons and episode counts
+- Genres and networks
+- Trailers and videos
+- Similar shows
+- Content rating
+- Streaming providers with deep links
+- IMDb ID
+
+Cached for 7 days. Rate-limited to 30 requests per minute per user.
+
+### getSeasonDetails
+
+Fetches detailed episode information for a season.
+
+```typescript
+const season = await ctx.runAction(api.shows.getSeasonDetails, {
+  externalId: "1399",
+  seasonNumber: 1
+});
+```
+
+<ParamField path="externalId" type="string" required>
+  TMDB show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+Returns episode details including:
+- Episode titles and numbers
+- Air dates
+- Overviews and runtime
+- Still images
+- Crew (directors, writers)
+- Guest stars
+- Vote averages
+
+Cached with adaptive TTL (7 days for recent seasons, 180 days for older seasons).

@@ -1,0 +1,423 @@
+---
+title: Social
+description: Follow system, feed, likes, comments, and contacts
+---
+
+Social features including following users, activity feeds, and engagement.
+
+## Follow System
+
+### follow
+
+Follows a user.
+
+```typescript
+const followId = await ctx.runMutation(api.follows.follow, {
+  userIdToFollow: userId
+});
+```
+
+<ParamField path="userIdToFollow" type="Id<users>" required>
+  User ID to follow
+</ParamField>
+
+Updates follower/following counts. Rate-limited to 30 follows per minute. Cannot follow yourself.
+
+### unfollow
+
+Unfollows a user.
+
+```typescript
+await ctx.runMutation(api.follows.unfollow, {
+  userIdToUnfollow: userId
+});
+```
+
+<ParamField path="userIdToUnfollow" type="Id<users>" required>
+  User ID to unfollow
+</ParamField>
+
+### listFollowers
+
+Lists a user's followers.
+
+```typescript
+const followers = await ctx.runQuery(api.follows.listFollowers, {
+  userId: userId,
+  limit: 50
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### listFollowing
+
+Lists users that a user is following.
+
+```typescript
+const following = await ctx.runQuery(api.follows.listFollowing, {
+  userId: userId,
+  limit: 50
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### isFollowing
+
+Checks if the current user is following another user.
+
+```typescript
+const following = await ctx.runQuery(api.follows.isFollowing, {
+  userId: userId
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID to check
+</ParamField>
+
+### listFollowersDetailed
+
+Lists followers with full user previews and relationship info.
+
+```typescript
+const page = await ctx.runQuery(api.follows.listFollowersDetailed, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+### listFollowingDetailed
+
+Lists following with full user previews and relationship info.
+
+```typescript
+const page = await ctx.runQuery(api.follows.listFollowingDetailed, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+## Feed
+
+### forUser
+
+Gets the activity feed for the current user.
+
+```typescript
+const feed = await ctx.runQuery(api.feed.forUser, {
+  limit: 40
+});
+```
+
+<ParamField path="limit" type="number" optional default={40}>
+  Max items (max 80)
+</ParamField>
+
+Returns reviews and watch logs from followed users, hydrated with show and user details.
+
+### listForUser
+
+Gets the activity feed with pagination.
+
+```typescript
+const page = await ctx.runQuery(api.feed.listForUser, {
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+## Likes
+
+### toggle
+
+Toggles a like on a review, log, or list.
+
+```typescript
+const result = await ctx.runMutation(api.likes.toggle, {
+  targetType: "review",
+  targetId: reviewId
+});
+// Returns: { liked: true } or { liked: false }
+```
+
+<ParamField path="targetType" type="string" required>
+  Type: `"review"`, `"log"`, or `"list"`
+</ParamField>
+
+<ParamField path="targetId" type="string" required>
+  ID of the target item
+</ParamField>
+
+Rate-limited to 60 likes per minute.
+
+### listForTarget
+
+Lists likes on a target item.
+
+```typescript
+const likes = await ctx.runQuery(api.likes.listForTarget, {
+  targetType: "review",
+  targetId: reviewId,
+  limit: 50
+});
+```
+
+<ParamField path="targetType" type="string" required>
+  Type: `"review"`, `"log"`, or `"list"`
+</ParamField>
+
+<ParamField path="targetId" type="string" required>
+  Target item ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### getForUserTarget
+
+Checks if the current user has liked an item.
+
+```typescript
+const like = await ctx.runQuery(api.likes.getForUserTarget, {
+  targetType: "review",
+  targetId: reviewId
+});
+```
+
+<ParamField path="targetType" type="string" required>
+  Type: `"review"`, `"log"`, or `"list"`
+</ParamField>
+
+<ParamField path="targetId" type="string" required>
+  Target item ID
+</ParamField>
+
+## Comments
+
+### add
+
+Adds a comment to a review, log, or list.
+
+```typescript
+const commentId = await ctx.runMutation(api.comments.add, {
+  targetType: "review",
+  targetId: reviewId,
+  text: "Great review! I totally agree."
+});
+```
+
+<ParamField path="targetType" type="string" required>
+  Type: `"review"`, `"log"`, or `"list"`
+</ParamField>
+
+<ParamField path="targetId" type="string" required>
+  Target item ID
+</ParamField>
+
+<ParamField path="text" type="string" required>
+  Comment text (max 1000 characters)
+</ParamField>
+
+Rate-limited to 10 comments per minute.
+
+### deleteComment
+
+Deletes a comment.
+
+```typescript
+await ctx.runMutation(api.comments.deleteComment, {
+  commentId: commentId
+});
+```
+
+<ParamField path="commentId" type="Id<comments>" required>
+  Comment ID to delete
+</ParamField>
+
+Only the comment author can delete.
+
+### listForTarget
+
+Lists comments on a target item.
+
+```typescript
+const page = await ctx.runQuery(api.comments.listForTarget, {
+  targetType: "review",
+  targetId: reviewId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="targetType" type="string" required>
+  Type: `"review"`, `"log"`, or `"list"`
+</ParamField>
+
+<ParamField path="targetId" type="string" required>
+  Target item ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+## Contact Sync
+
+Sync phone contacts to find friends on Plotlist.
+
+### syncSnapshot
+
+Syncs contacts from the user's phone.
+
+```typescript
+const result = await ctx.runAction(api.contacts.syncSnapshot, {
+  entries: [
+    {
+      sourceRecordId: "contact-1",
+      displayName: "Jane Smith",
+      phone: "+14155551234"
+    },
+    // ... more contacts
+  ]
+});
+```
+
+<ParamField path="entries" type="array" required>
+  Array of contact entries (max 2000)
+</ParamField>
+
+Each entry has:
+- `sourceRecordId` (optional): Client-side contact ID
+- `displayName` (optional): Contact name
+- `phone` (required): Phone number
+
+Phone numbers are normalized and hashed for privacy. Returns:
+```typescript
+{
+  totalCount: 150,
+  matchedCount: 12,
+  inviteCount: 138,
+  invitedCount: 0,
+  syncedAt: 1234567890
+}
+```
+
+Rate-limited to 6 syncs per 10 minutes.
+
+### getStatus
+
+Gets contact sync status.
+
+```typescript
+const status = await ctx.runQuery(api.contacts.getStatus, {});
+```
+
+Returns sync statistics including matched users and invite counts.
+
+### getMatches
+
+Gets matched users from synced contacts.
+
+```typescript
+const matches = await ctx.runQuery(api.contacts.getMatches, {
+  limit: 12
+});
+```
+
+<ParamField path="limit" type="number" optional default={12}>
+  Max results (max 30)
+</ParamField>
+
+Returns user previews with relationship info.
+
+### getInviteCandidates
+
+Gets contacts that can be invited to Plotlist.
+
+```typescript
+const candidates = await ctx.runQuery(api.contacts.getInviteCandidates, {
+  limit: 20
+});
+```
+
+<ParamField path="limit" type="number" optional default={20}>
+  Max results (max 50)
+</ParamField>
+
+### searchInviteCandidates
+
+Searches contacts for invites.
+
+```typescript
+const results = await ctx.runQuery(api.contacts.searchInviteCandidates, {
+  text: "jane",
+  limit: 10
+});
+```
+
+<ParamField path="text" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={10}>
+  Max results (max 30)
+</ParamField>
+
+### sendInvite
+
+Marks a contact as invited.
+
+```typescript
+await ctx.runMutation(api.contacts.sendInvite, {
+  entryId: entryId
+});
+```
+
+<ParamField path="entryId" type="Id<contactSyncEntries>" required>
+  Contact entry ID
+</ParamField>
+
+Rate-limited to 10 invites per hour.
+
+### clearSync
+
+Clears all synced contact data.
+
+```typescript
+await ctx.runMutation(api.contacts.clearSync, {});
+```
+
+Deletes all contact sync entries for the user.

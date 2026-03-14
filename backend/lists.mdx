@@ -1,0 +1,272 @@
+---
+title: Lists
+description: Custom list creation and management
+---
+
+Create and manage custom lists of shows with public/private visibility.
+
+## List Management
+
+### create
+
+Creates a new list.
+
+```typescript
+const listId = await ctx.runMutation(api.lists.create, {
+  title: "Best Sci-Fi Shows",
+  description: "My favorite science fiction series of all time",
+  isPublic: true
+});
+```
+
+<ParamField path="title" type="string" required>
+  List title (max 120 characters)
+</ParamField>
+
+<ParamField path="description" type="string" optional>
+  List description (max 2000 characters)
+</ParamField>
+
+<ParamField path="isPublic" type="boolean" required>
+  Whether the list is publicly visible
+</ParamField>
+
+Rate-limited to 20 lists per hour.
+
+### update
+
+Updates list metadata.
+
+```typescript
+await ctx.runMutation(api.lists.update, {
+  listId: listId,
+  title: "Ultimate Sci-Fi Collection",
+  description: "Updated description...",
+  isPublic: false,
+  coverStorageId: coverId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+<ParamField path="title" type="string" optional>
+  Updated title
+</ParamField>
+
+<ParamField path="description" type="string" optional>
+  Updated description
+</ParamField>
+
+<ParamField path="isPublic" type="boolean" optional>
+  Updated visibility
+</ParamField>
+
+<ParamField path="coverStorageId" type="Id<_storage>" optional>
+  Cover image storage ID
+</ParamField>
+
+Only the list owner can update. Rate-limited to 20 updates per hour.
+
+### deleteList
+
+Deletes a list and all its items.
+
+```typescript
+await ctx.runMutation(api.lists.deleteList, {
+  listId: listId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID to delete
+</ParamField>
+
+Only the list owner can delete.
+
+## Queries
+
+### get
+
+Fetches a list by ID.
+
+```typescript
+const list = await ctx.runQuery(api.lists.get, {
+  listId: listId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+Public lists are accessible to anyone. Private lists require ownership.
+
+### listForUser
+
+Lists all lists owned by the current user.
+
+```typescript
+const page = await ctx.runQuery(api.lists.listForUser, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID (must be current user)
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+### listPublicForUser
+
+Lists public lists by a user.
+
+```typescript
+const page = await ctx.runQuery(api.lists.listPublicForUser, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+## List Items
+
+Manage shows within lists.
+
+### add
+
+Adds a show to a list.
+
+```typescript
+const itemId = await ctx.runMutation(api.listItems.add, {
+  listId: listId,
+  showId: showId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID to add
+</ParamField>
+
+Shows are added to the end of the list. Throws error if show already exists in list. Rate-limited to 60 items per minute.
+
+### remove
+
+Removes a show from a list.
+
+```typescript
+await ctx.runMutation(api.listItems.remove, {
+  listItemId: itemId
+});
+```
+
+<ParamField path="listItemId" type="Id<listItems>" required>
+  List item ID to remove
+</ParamField>
+
+### toggle
+
+Toggles a show's presence in a list.
+
+```typescript
+const result = await ctx.runMutation(api.listItems.toggle, {
+  listId: listId,
+  showId: showId
+});
+// Returns: { added: true } or { added: false }
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+Adds the show if not present, removes if already in list.
+
+### reorder
+
+Reorders items in a list.
+
+```typescript
+await ctx.runMutation(api.listItems.reorder, {
+  listId: listId,
+  orderedItemIds: [item1, item2, item3]
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+<ParamField path="orderedItemIds" type="Id<listItems>[]" required>
+  Array of list item IDs in desired order
+</ParamField>
+
+Rate-limited to 60 reorders per minute.
+
+### list
+
+Lists all items in a list.
+
+```typescript
+const items = await ctx.runQuery(api.listItems.list, {
+  listId: listId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+Returns items in position order.
+
+### listDetailed
+
+Lists all items in a list with show details.
+
+```typescript
+const items = await ctx.runQuery(api.listItems.listDetailed, {
+  listId: listId
+});
+```
+
+<ParamField path="listId" type="Id<lists>" required>
+  List ID
+</ParamField>
+
+Returns items with full show information.
+
+### getShowMembership
+
+Gets which lists a show belongs to for the current user.
+
+```typescript
+const listIds = await ctx.runQuery(api.listItems.getShowMembership, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+Returns array of list IDs that contain this show.

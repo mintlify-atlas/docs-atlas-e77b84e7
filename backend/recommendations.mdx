@@ -1,0 +1,305 @@
+---
+title: Recommendations
+description: Semantic search and personalized recommendations
+---
+
+AI-powered show recommendations and semantic search using embeddings.
+
+## Semantic Search
+
+### searchShows
+
+Searches shows using hybrid lexical and semantic search.
+
+```typescript
+const results = await ctx.runAction(api.embeddings.searchShows, {
+  text: "dystopian sci-fi shows with strong characters",
+  limit: 12
+});
+```
+
+<ParamField path="text" type="string" required>
+  Search query (supports natural language)
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={12}>
+  Max results (max 20)
+</ParamField>
+
+Supports:
+- Natural language queries
+- "Shows like X" patterns (e.g., "shows like Breaking Bad")
+- "Shows like X but Y" patterns (e.g., "shows like Stranger Things but darker")
+- Genre and mood keywords ("funny", "mystery", "mind-bending")
+
+Returns results with match labels:
+- `"Exact match"` - Perfect title match
+- `"Close match"` - High lexical similarity
+- `"Vibe match"` - Semantic similarity
+- `"Like [Show]"` - Similarity-based recommendation
+- `"Catalog result"` - Fallback TMDB result
+
+Rate-limited to 40 searches per minute for authenticated users.
+
+### getSimilarShows
+
+Finds shows similar to a given show.
+
+```typescript
+const similar = await ctx.runAction(api.embeddings.getSimilarShows, {
+  showId: showId,
+  limit: 10
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID to find similar shows for
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={10}>
+  Max results (max 20)
+</ParamField>
+
+Returns similar shows with:
+- Similarity score
+- Shared genres
+- Show details
+
+Automatically generates embeddings if not present.
+
+## Personalized Recommendations
+
+### getPersonalizedRecommendations
+
+Gets personalized show recommendations based on user taste.
+
+```typescript
+const recs = await ctx.runAction(api.embeddings.getPersonalizedRecommendations, {
+  limit: 12,
+  theme: "psychological thrillers"
+});
+```
+
+<ParamField path="limit" type="number" optional default={12}>
+  Max results (max 20)
+</ParamField>
+
+<ParamField path="theme" type="string" optional>
+  Optional theme to focus recommendations
+</ParamField>
+
+Builds recommendations from:
+- Watch states (completed, watching, watchlist, dropped)
+- Review ratings
+- Favorite shows and genres
+- Optional theme preferences
+
+Returns recommendations with:
+- Show details
+- Recommendation score
+- Reason (e.g., "Based on shows you liked", "Matched to your theme")
+
+Results are cached for 6 hours per theme. Cache is invalidated when:
+- Watch states change
+- Reviews are added/edited
+- User taste preferences are updated
+
+### getRecommendationRails
+
+Gets multiple recommendation rails for discovery.
+
+```typescript
+const rails = await ctx.runAction(api.embeddings.getRecommendationRails, {
+  limit: 12
+});
+```
+
+<ParamField path="limit" type="number" optional default={12}>
+  Items per rail (max 20)
+</ParamField>
+
+Returns multiple themed rails:
+- For You rail (personalized)
+- Favorite theme rails (if user has favorite themes)
+
+Each rail includes:
+- `key`: Unique rail identifier
+- `title`: Display title
+- `description`: Optional description
+- `items`: Array of recommendations
+
+### getTasteMatch
+
+Calculates taste compatibility with another user.
+
+```typescript
+const match = await ctx.runAction(api.embeddings.getTasteMatch, {
+  targetUserId: userId
+});
+```
+
+<ParamField path="targetUserId" type="Id<users>" required>
+  User ID to compare taste with
+</ParamField>
+
+Returns:
+```typescript
+{
+  percent: 78,
+  sharedFavoriteShows: [
+    {
+      showId: "...",
+      title: "Breaking Bad",
+      year: 2008,
+      posterUrl: "..."
+    },
+    // ... more shows
+  ]
+}
+```
+
+### findSimilarUsers
+
+Finds users with similar taste.
+
+```typescript
+const similar = await ctx.runAction(api.embeddings.findSimilarUsers, {
+  limit: 10
+});
+```
+
+<ParamField path="limit" type="number" optional default={10}>
+  Max results (max 20)
+</ParamField>
+
+Returns users sorted by taste similarity with:
+- User info
+- Taste match percentage
+- Shared favorite shows
+
+## Smart Lists
+
+Curated recommendation collections.
+
+### getSmartLists
+
+Gets available smart lists.
+
+```typescript
+const lists = await ctx.runAction(api.embeddings.getSmartLists, {});
+```
+
+Returns predefined smart list configurations with themes and descriptions.
+
+### getSmartListRecommendations
+
+Gets recommendations for a smart list.
+
+```typescript
+const recs = await ctx.runAction(api.embeddings.getSmartListRecommendations, {
+  smartListKey: "hidden_gems",
+  limit: 12
+});
+```
+
+<ParamField path="smartListKey" type="string" required>
+  Smart list identifier
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={12}>
+  Max results (max 20)
+</ParamField>
+
+Smart lists use:
+- Seed shows from TMDB
+- Genre boosting
+- Keyword filtering
+- Personalization based on user taste
+
+## Embedding Management
+
+Internal functions for managing the embedding system.
+
+### ensureShowEmbedding
+
+Ensures embeddings exist for a show (internal).
+
+```typescript
+const embedding = await ctx.runAction(internal.embeddings.ensureShowEmbedding, {
+  showId: showId
+});
+```
+
+Generates both:
+- Similarity embedding (for finding similar shows)
+- Retrieval embedding (for semantic search)
+
+Using Google Gemini embeddings (1536 dimensions).
+
+### startEmbeddingBackfill
+
+Starts a background job to generate embeddings for all shows (internal).
+
+```typescript
+const job = await ctx.runAction(internal.embeddings.startEmbeddingBackfill, {});
+```
+
+Processes shows in batches, skipping shows with up-to-date embeddings.
+
+### clearUserTasteCaches
+
+Clears recommendation caches for a user (internal).
+
+```typescript
+const count = await ctx.runMutation(internal.embeddings.clearUserTasteCaches, {
+  userId: userId
+});
+```
+
+Called automatically when user taste signals change.
+
+## How It Works
+
+### Show Embeddings
+
+Shows are embedded using text that includes:
+- Title and original title
+- First air year
+- Genres
+- Original language and countries
+- Overview/description
+
+Embeddings are generated using Google Gemini API with two task types:
+- `SEMANTIC_SIMILARITY`: For finding similar shows
+- `RETRIEVAL_DOCUMENT`: For search queries
+
+### User Taste Profiles
+
+User taste is computed from:
+- Watch states with weights:
+  - Completed: +1.15
+  - Watching: +0.9
+  - Watchlist: +0.4
+  - Dropped: -1.25
+- Review ratings: (rating - 2.5) / 1.6
+- Favorite shows: +1.75
+- Favorite themes (converted to embeddings)
+
+Taste profiles are represented as weighted centroids of show embeddings.
+
+### Recommendation Algorithm
+
+1. Build positive/negative show lists from user signals
+2. Generate taste profile embedding as weighted centroid
+3. Vector search for similar shows
+4. Apply theme filtering if specified
+5. Boost by genre overlap and TMDB ratings
+6. Exclude already watched shows
+7. Sort by combined score
+
+### Caching Strategy
+
+- Show embeddings: Permanent, updated when show data changes
+- TMDB data: 7-180 days depending on recency
+- User taste profiles: Until watch states or reviews change
+- Recommendation caches: 6 hours, per theme

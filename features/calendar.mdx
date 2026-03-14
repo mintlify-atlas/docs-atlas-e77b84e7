@@ -1,0 +1,560 @@
+---
+title: Release Calendar
+description: Track upcoming episodes, premieres, returns, and finales for your shows
+---
+
+The Release Calendar helps you stay up-to-date with upcoming episodes from shows you're tracking. It provides filtered views of premieres, returning seasons, finales, and more.
+
+## Overview
+
+The Release Calendar:
+- Automatically tracks shows in your "watchlist" and "watching" states
+- Syncs episode air dates from TMDB
+- Filters by streaming provider
+- Highlights special events (premieres, returns, finales)
+- Updates in the background to stay fresh
+
+## Tracked Shows
+
+Only shows with specific watch states appear in your calendar:
+
+```typescript
+// From lib/releaseCalendar.ts:102-104
+export function isTrackedReleaseStatus(status: string) {
+  return status === "watchlist" || status === "watching";
+}
+```
+
+<Info>
+  Shows marked as "completed" or "dropped" are **not** tracked in the Release Calendar.
+</Info>
+
+## Calendar Views
+
+The calendar supports multiple filtered views:
+
+<CardGroup cols={3}>
+  <Card title="Tonight" icon="moon">
+    Episodes airing today
+  </Card>
+  <Card title="Upcoming" icon="calendar-days">
+    All future episodes
+  </Card>
+  <Card title="Premieres" icon="star">
+    Season 1, Episode 1
+  </Card>
+  <Card title="Returning" icon="arrow-rotate-right">
+    New season premieres
+  </Card>
+  <Card title="Finales" icon="flag-checkered">
+    Season and series finales
+  </Card>
+</CardGroup>
+
+### View Implementation
+
+From `lib/releaseCalendar.ts:179-202`:
+
+```typescript
+export function matchesReleaseView(
+  event: ReleaseEventRecord,
+  view: ReleaseCalendarView,
+  today: string,
+) {
+  if (event.airDate < today) {
+    return false;
+  }
+
+  switch (view) {
+    case "tonight":
+      return event.airDate === today;
+    case "upcoming":
+      return true;
+    case "premieres":
+      return event.isPremiere;
+    case "returning":
+      return event.isReturningSeason;
+    case "finales":
+      return event.isSeasonFinale;
+    default:
+      return false;
+  }
+}
+```
+
+## Querying the Calendar
+
+### Home Preview
+
+Get a quick preview for the home screen:
+
+```typescript
+const preview = await ctx.runQuery(api.releaseCalendar.getHomePreview, {
+  today: "2024-03-15"
+});
+
+// Returns:
+// {
+//   tonightGroups: [...],      // Up to 3 items
+//   upcomingGroups: [...],     // Up to 4 items
+//   totalTonight: 5,
+//   totalUpcoming: 23,
+//   selectedProviders: ["Netflix", "Max"],
+//   providerOptions: [...],
+//   staleShowIds: ["j57abc123...", ...]
+// }
+```
+
+### Full Calendar View
+
+```typescript
+const calendar = await ctx.runQuery(api.releaseCalendar.listForMe, {
+  view: "upcoming",
+  today: "2024-03-15",
+  limit: 25,
+  cursor: null,
+  selectedProvidersOverride: ["Netflix"]
+});
+
+// Returns:
+// {
+//   groups: [
+//     {
+//       airDate: "2024-03-15",
+//       airDateTs: 1710460800000,
+//       items: [
+//         {
+//           showId: "j57abc123...",
+//           airDate: "2024-03-15",
+//           seasonNumber: 3,
+//           episodeNumber: 5,
+//           episodeTitle: "Ozymandias",
+//           isPremiere: false,
+//           isReturningSeason: false,
+//           isSeasonFinale: false,
+//           isSeriesFinale: false,
+//           show: { _id: "...", title: "Breaking Bad", posterUrl: "..." },
+//           providers: [{ name: "Netflix", logoUrl: "..." }]
+//         }
+//       ]
+//     }
+//   ],
+//   totalItems: 47,
+//   continueCursor: "25",
+//   isDone: false,
+//   selectedProviders: ["Netflix"],
+//   staleShowIds: []
+// }
+```
+
+### Pagination
+
+The calendar uses offset-based pagination:
+
+```typescript
+// Get first page
+const page1 = await ctx.runQuery(api.releaseCalendar.listForMe, {
+  view: "upcoming",
+  today: "2024-03-15",
+  limit: 25,
+  cursor: null
+});
+
+// Get next page
+const page2 = await ctx.runQuery(api.releaseCalendar.listForMe, {
+  view: "upcoming",
+  today: "2024-03-15",
+  limit: 25,
+  cursor: page1.continueCursor
+});
+```
+
+## Provider Filtering
+
+Filter the calendar to only show episodes from specific streaming services.
+
+### Available Providers
+
+```typescript
+// From lib/releaseCalendar.ts:3-39
+export const RELEASE_CALENDAR_PROVIDER_OPTIONS = [
+  {
+    key: "netflix",
+    name: "Netflix",
+    logoUrl: "https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg",
+  },
+  {
+    key: "apple_tv",
+    name: "Apple TV",
+    logoUrl: "https://image.tmdb.org/t/p/w92/mcbz1LgtErU9p4UdbZ0rG6RTWHX.jpg",
+  },
+  {
+    key: "max",
+    name: "Max",
+    logoUrl: "https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg",
+  },
+  // ... Disney+, Hulu, Prime Video, Peacock
+];
+```
+
+### Setting Provider Preferences
+
+```typescript
+await ctx.runMutation(api.releaseCalendar.setProviderFilter, {
+  selectedProviders: ["Netflix", "Max", "Apple TV"]
+});
+```
+
+Preferences are stored on the user profile:
+
+```typescript
+user.releaseCalendarPreferences = {
+  selectedProviders: ["Netflix", "Max", "Apple TV"]
+}
+```
+
+### Provider Matching
+
+From `lib/releaseCalendar.ts:204-214`:
+
+```typescript
+export function matchesSelectedProviders(
+  providers: ReleaseCalendarProvider[],
+  selectedProviders: string[],
+) {
+  if (selectedProviders.length === 0) {
+    return true;  // No filter = show all
+  }
+
+  const providerSet = new Set(providers.map((provider) => provider.name));
+  return selectedProviders.some((provider) => providerSet.has(provider));
+}
+```
+
+## Release Event Flags
+
+Each episode in the calendar is tagged with event flags:
+
+### Flag Logic
+
+From `lib/releaseCalendar.ts:154-177`:
+
+```typescript
+export function getReleaseEventFlags(args: {
+  seasonNumber: number;
+  episodeNumber: number;
+  lastEpisodeNumber: number;
+  maxSeasonNumber: number;
+  showStatus?: string | null;
+}) {
+  const isPremiere = args.seasonNumber === 1 && args.episodeNumber === 1;
+  const isReturningSeason = args.seasonNumber > 1 && args.episodeNumber === 1;
+  const isSeasonFinale =
+    args.lastEpisodeNumber > 0 && args.episodeNumber === args.lastEpisodeNumber;
+  const normalizedStatus = (args.showStatus ?? "").toLowerCase();
+  const isSeriesFinale =
+    isSeasonFinale &&
+    args.seasonNumber === args.maxSeasonNumber &&
+    normalizedStatus === "ended";
+
+  return {
+    isPremiere,
+    isReturningSeason,
+    isSeasonFinale,
+    isSeriesFinale,
+  };
+}
+```
+
+### Event Types
+
+| Flag | Condition |
+|------|----------|
+| `isPremiere` | S01E01 (show premiere) |
+| `isReturningSeason` | SxxE01 where xx > 1 (season premiere) |
+| `isSeasonFinale` | Last episode of a season |
+| `isSeriesFinale` | Last episode of final season (show ended) |
+
+## Background Sync
+
+The calendar automatically refreshes show data to keep air dates current.
+
+### Sync State
+
+Each tracked show has a sync state:
+
+```typescript
+// From convex/schema.ts:317-333
+showReleaseSyncState: defineTable({
+  showId: v.id("shows"),
+  syncedAt: v.optional(v.number()),
+  expiresAt: v.optional(v.number()),
+  status: v.union(
+    v.literal("idle"),
+    v.literal("scheduled"),
+    v.literal("running"),
+    v.literal("ready"),
+    v.literal("failed"),
+  ),
+  lastError: v.optional(v.string()),
+  updatedAt: v.number(),
+})
+```
+
+### Staleness Detection
+
+From `lib/releaseCalendar.ts:216-239`:
+
+```typescript
+export function isReleaseSyncStateStale(
+  syncState:
+    | {
+        expiresAt?: number | null;
+        status?: string | null;
+      }
+    | null
+    | undefined,
+  now: number,
+) {
+  if (!syncState) {
+    return true;
+  }
+
+  if (syncState.status === "running" || syncState.status === "scheduled") {
+    return false;
+  }
+
+  if (typeof syncState.expiresAt !== "number") {
+    return true;
+  }
+
+  return syncState.expiresAt <= now;
+}
+```
+
+### Sync TTL
+
+Sync data expires after 12 hours:
+
+```typescript
+// From convex/releaseCalendar.ts:30
+const RELEASE_SYNC_TTL_MS = 12 * 60 * 60 * 1000;
+```
+
+### Manual Refresh
+
+Trigger a refresh for your tracked shows:
+
+```typescript
+const result = await ctx.runAction(api.releaseCalendar.refreshForMe, {});
+// { scheduledCount: 12 }
+```
+
+### Batch Refresh Process
+
+1. Identify tracked shows (watchlist + watching)
+2. Claim shows that need refresh (stale or never synced)
+3. Process in batches of 6 shows
+4. For each show:
+   - Fetch extended details from TMDB
+   - Fetch season details for all seasons
+   - Extract episodes within 180-day window
+   - Tag episodes with event flags
+   - Store as release events
+5. Update sync state with new expiration
+
+From `convex/releaseCalendar.ts:170-251`:
+
+```typescript
+async function buildFutureReleaseEvents(
+  ctx: ActionCtx,
+  show: ShowDoc,
+) {
+  if (show.externalSource !== "tmdb") {
+    return [];
+  }
+
+  const details = await ctx.runAction(internal.shows.getExtendedDetailsInternal, {
+    externalId: show.externalId,
+  });
+
+  const seasons = Array.isArray(details.seasons)
+    ? details.seasons
+        .filter((season) => (season?.season_number ?? 0) > 0)
+        .sort((left, right) => (left.season_number ?? 0) - (right.season_number ?? 0))
+    : [];
+
+  const todayStart = getStartOfLocalDayTimestamp();
+  const maxAirDate = todayStart + RELEASE_WINDOW_MS;  // 180 days
+  const events = [];
+
+  for (const season of seasons) {
+    const seasonDetails = await ctx.runAction(internal.shows.getSeasonDetailsInternal, {
+      externalId: show.externalId,
+      seasonNumber: season.season_number,
+    });
+
+    const episodes = Array.isArray(seasonDetails.episodes)
+      ? seasonDetails.episodes
+          .filter((episode) => typeof episode?.episodeNumber === "number")
+          .sort((left, right) => (left.episodeNumber ?? 0) - (right.episodeNumber ?? 0))
+      : [];
+
+    for (const episode of episodes) {
+      if (!episode.airDate) continue;
+      
+      const airDateTs = getDateOnlyTimestamp(episode.airDate);
+      if (!Number.isFinite(airDateTs) || airDateTs < todayStart || airDateTs > maxAirDate) {
+        continue;
+      }
+
+      events.push({
+        showId: show._id,
+        airDate: episode.airDate,
+        airDateTs,
+        seasonNumber: season.season_number,
+        episodeNumber: episode.episodeNumber,
+        episodeTitle: episode.name,
+        ...getReleaseEventFlags({ /* ... */ }),
+      });
+    }
+  }
+
+  return events.sort((left, right) => left.airDateTs - right.airDateTs);
+}
+```
+
+## Date Handling
+
+The calendar uses date-only timestamps for consistent grouping.
+
+### Date Normalization
+
+From `lib/releaseCalendar.ts:145-152`:
+
+```typescript
+export function getDateOnlyTimestamp(value: string) {
+  const [year, month, day] = value.split("-").map((part) => Number(part));
+  if (!year || !month || !day) {
+    return Number.NaN;
+  }
+
+  return new Date(year, month - 1, day, 12, 0, 0, 0).getTime();
+}
+```
+
+<Note>
+  Dates are normalized to 12:00 PM local time to avoid timezone edge cases when grouping.
+</Note>
+
+### Start of Day
+
+From `lib/releaseCalendar.ts:133-143`:
+
+```typescript
+export function getStartOfLocalDayTimestamp(value = new Date()) {
+  return new Date(
+    value.getFullYear(),
+    value.getMonth(),
+    value.getDate(),
+    0,
+    0,
+    0,
+    0,
+  ).getTime();
+}
+```
+
+## Grouping Algorithm
+
+Episodes are grouped by air date for display.
+
+From `lib/releaseCalendar.ts:294-307`:
+
+```typescript
+const groups: ReleaseCalendarGroup[] = [];
+for (const item of pageItems) {
+  const previous = groups[groups.length - 1];
+  if (previous && previous.airDate === item.airDate) {
+    previous.items.push(item);
+    continue;
+  }
+
+  groups.push({
+    airDate: item.airDate,
+    airDateTs: item.airDateTs,
+    items: [item],
+  });
+}
+```
+
+Within each group, episodes are sorted by:
+1. Air date (ascending)
+2. Show title (alphabetically)
+3. Season number (ascending)
+4. Episode number (ascending)
+
+## Database Schema
+
+From `convex/schema.ts`:
+
+```typescript
+releaseEvents: defineTable({
+  showId: v.id("shows"),
+  airDate: v.string(),              // "2024-03-15"
+  airDateTs: v.number(),            // Unix timestamp
+  seasonNumber: v.number(),
+  episodeNumber: v.number(),
+  episodeTitle: v.optional(v.string()),
+  isPremiere: v.boolean(),
+  isReturningSeason: v.boolean(),
+  isSeasonFinale: v.boolean(),
+  isSeriesFinale: v.boolean(),
+})
+  .index("by_show_airDateTs", ["showId", "airDateTs"])
+  .index("by_airDateTs", ["airDateTs"])
+```
+
+## Performance Considerations
+
+### Release Window
+
+The calendar only tracks episodes within a 180-day window:
+
+```typescript
+// From convex/releaseCalendar.ts:31
+const RELEASE_WINDOW_MS = 180 * 24 * 60 * 60 * 1000;
+```
+
+This keeps the dataset manageable and focuses on near-term content.
+
+### Batch Size
+
+Sync operations process 6 shows at a time:
+
+```typescript
+// From convex/releaseCalendar.ts:32
+const RELEASE_SYNC_BATCH_SIZE = 6;
+```
+
+### Stale Show Limits
+
+When finding stale shows, the query is limited:
+
+```typescript
+const limit = Math.max(1, Math.min(args.limit ?? 30, 100));
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Watch Tracking" icon="tv" href="/features/tracking">
+    Mark episodes as watched
+  </Card>
+  <Card title="Discovery" icon="compass" href="/features/discovery">
+    Find shows to add to your calendar
+  </Card>
+  <Card title="Social Features" icon="users" href="/features/social">
+    See what friends are watching tonight
+  </Card>
+</CardGroup>

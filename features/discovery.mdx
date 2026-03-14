@@ -1,0 +1,566 @@
+---
+title: Show Discovery
+description: Search, browse, and discover TV shows from TMDB's catalog
+---
+
+Plotlist helps you discover new shows through search, curated collections, trending content, and provider-specific browsing.
+
+## Show Catalog
+
+Plotlist uses **The Movie Database (TMDB)** as its primary data source for TV shows, providing:
+
+- Comprehensive show metadata (titles, descriptions, posters, release dates)
+- Season and episode information
+- Cast and crew details
+- Streaming provider availability
+- Similar show recommendations
+
+### Show Data Structure
+
+From `convex/schema.ts:81-104`:
+
+```typescript
+shows: defineTable({
+  externalSource: v.string(),          // "tmdb"
+  externalId: v.string(),              // TMDB ID
+  title: v.string(),
+  originalTitle: v.optional(v.string()),
+  year: v.optional(v.number()),
+  overview: v.optional(v.string()),
+  posterUrl: v.optional(v.string()),
+  backdropUrl: v.optional(v.string()),
+  genreIds: v.optional(v.array(v.number())),
+  originalLanguage: v.optional(v.string()),
+  originCountries: v.optional(v.array(v.string())),
+  tmdbPopularity: v.optional(v.number()),
+  tmdbVoteAverage: v.optional(v.number()),
+  tmdbVoteCount: v.optional(v.number()),
+  searchText: v.string(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+## Search
+
+Plotlist offers two search modes: local catalog search and semantic search.
+
+### Local Catalog Search
+
+Search shows already imported into Plotlist's database:
+
+```typescript
+const results = await ctx.runQuery(api.shows.search, {
+  text: "breaking bad",
+  limit: 20
+});
+```
+
+This uses Convex's search index for fast, prefix-based matching:
+
+```typescript
+// From convex/shows.ts:311-327
+const normalized = normalizeSearchText(args.text);
+if (!normalized) return [];
+
+const results = await ctx.db
+  .query("shows")
+  .withSearchIndex("search_shows", (q) =>
+    q.search("searchText", normalized).eq("externalSource", "tmdb"),
+  )
+  .take(limit);
+```
+
+### Semantic Search
+
+For more intelligent, meaning-based search using embeddings:
+
+```typescript
+const results = await ctx.runAction(api.shows.searchCatalog, {
+  text: "dark sci-fi with time travel"
+});
+```
+
+Semantic search can understand:
+- Genre combinations
+- Thematic elements
+- Mood and tone
+- Plot descriptions
+
+### TMDB Import
+
+Import shows from TMDB into your local catalog:
+
+```typescript
+const showId = await ctx.runAction(api.shows.ingestFromCatalog, {
+  externalSource: "tmdb",
+  externalId: "1396", // Breaking Bad
+  title: "Breaking Bad",
+  year: 2008,
+  overview: "A high school chemistry teacher...",
+  posterUrl: "https://image.tmdb.org/t/p/w500/..."
+});
+```
+
+The system:
+1. Checks if show already exists
+2. Fetches full details from TMDB if needed
+3. Normalizes and stores the data
+4. Triggers embedding generation for semantic search
+
+## Curated Collections
+
+Browse pre-filtered collections of shows.
+
+### Available Categories
+
+<CardGroup cols={2}>
+  <Card title="Popular" icon="fire">
+    Currently trending shows
+  </Card>
+  <Card title="Top Rated" icon="star">
+    Highest-rated shows on TMDB
+  </Card>
+  <Card title="On the Air" icon="broadcast-tower">
+    Currently airing shows
+  </Card>
+  <Card title="Drama" icon="masks-theater">
+    Drama genre shows
+  </Card>
+  <Card title="Comedy" icon="face-laugh">
+    Comedy genre shows
+  </Card>
+  <Card title="Sci-Fi" icon="rocket">
+    Science fiction shows
+  </Card>
+</CardGroup>
+
+### Fetching Collections
+
+```typescript
+const popular = await ctx.runAction(api.shows.getTmdbList, {
+  category: "popular",
+  limit: 20,
+  page: 1
+});
+```
+
+Supported categories:
+- `popular`
+- `top_rated`
+- `on_the_air`
+- `genre_drama`
+- `genre_comedy`
+- `genre_sci_fi`
+- `netflix`
+- `apple_tv`
+- `max`
+- `disney_plus`
+- `hulu`
+- `prime_video`
+
+### Caching Strategy
+
+List results are cached for 24 hours:
+
+```typescript
+// From convex/shows.ts:376-385
+const now = Date.now();
+const cached = await ctx.runQuery(internal.shows.getListCache, {
+  category: cacheKey,
+});
+if (cached && cached.expiresAt > now) {
+  return (cached.results as any[]).slice(0, limit);
+}
+
+// ... fetch from TMDB and cache
+```
+
+## Provider-Specific Discovery
+
+Browse shows available on specific streaming platforms.
+
+### Streaming Providers
+
+Plotlist tracks availability on major platforms:
+
+- Netflix (ID: 8)
+- Prime Video (ID: 9)
+- Hulu (ID: 15)
+- Disney+ (ID: 337)
+- Apple TV (ID: 350)
+- Peacock (IDs: 386, 387)
+- Max (ID: 1899)
+
+### Provider Filtering
+
+```typescript
+const netflixShows = await ctx.runAction(api.shows.getTmdbList, {
+  category: "netflix",
+  limit: 20
+});
+```
+
+This queries TMDB's discover endpoint with provider filters:
+
+```typescript
+// From convex/shows.ts:420-424
+case "netflix":
+  url = tmdbUrl(
+    `/discover/tv?${baseParams}&with_watch_providers=8&watch_region=US&sort_by=popularity.desc`,
+  );
+  break;
+```
+
+### Deep Links
+
+For shows with provider availability, Plotlist attempts to extract direct links:
+
+```typescript
+// From convex/shows.ts:210-233
+function extractProviderTitleUrls(html: string) {
+  const urls = new Map<string, string>();
+  const matches = html.match(/https:\/\/click\.justwatch\.com\/a\?[^"' ]+/g) ?? [];
+
+  for (const clickUrl of matches) {
+    try {
+      const wrappedUrl = new URL(clickUrl);
+      const directUrl = wrappedUrl.searchParams.get("r");
+      if (!directUrl) continue;
+      
+      const unwrappedUrl = unwrapProviderUrl(decodeURIComponent(directUrl));
+      const providerName = getProviderNameForUrl(unwrappedUrl);
+      if (!providerName || urls.has(providerName)) continue;
+      
+      urls.set(providerName, unwrappedUrl);
+    } catch {
+      continue;
+    }
+  }
+  return urls;
+}
+```
+
+## Trending Shows
+
+Discover what's popular on Plotlist based on user activity.
+
+### Most Reviewed Shows
+
+```typescript
+const trending = await ctx.runQuery(api.trending.mostReviewed, {
+  limit: 10
+});
+
+// Returns:
+// [
+//   {
+//     rank: 1,
+//     reviewCount: 247,
+//     avgRating: 4.5,
+//     show: { ... }
+//   },
+//   ...
+// ]
+```
+
+### Time-Windowed Trending
+
+```typescript
+const trendingNow = await ctx.runQuery(api.trending.shows, {
+  windowHours: 72,  // Last 3 days
+  limit: 10
+});
+```
+
+The algorithm:
+1. Fetches recent reviews within the time window
+2. Scores shows (reviews count as 2 points each)
+3. Sorts by score
+4. Returns top shows with their scores
+
+From `convex/trending.ts:5-36`:
+
+```typescript
+const windowMs = (args.windowHours ?? 72) * 60 * 60 * 1000;
+const since = Date.now() - windowMs;
+const limit = Math.min(args.limit ?? 10, 20);
+
+const recentReviews = await ctx.db
+  .query("reviews")
+  .withIndex("by_createdAt", (q) => q.gt("createdAt", since))
+  .order("desc")
+  .take(500);
+
+const counts = new Map<Id<"shows">, number>();
+
+for (const review of recentReviews) {
+  counts.set(review.showId, (counts.get(review.showId) ?? 0) + 2);
+}
+
+const sorted = Array.from(counts.entries())
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, limit);
+```
+
+## Similar Shows
+
+Find recommendations based on a specific show.
+
+### Getting Similar Shows
+
+Similar shows are included in the extended details payload:
+
+```typescript
+const details = await ctx.runAction(api.shows.getExtendedDetails, {
+  externalId: "1396" // Breaking Bad
+});
+
+// details.similar = [
+//   { id: 1408, title: "House", posterPath: "...", voteAverage: 8.2 },
+//   { id: 46952, title: "The Blacklist", ... },
+//   ...
+// ]
+```
+
+Similar shows come from TMDB's similarity algorithm, which considers:
+- Genre overlap
+- Keywords and themes
+- Cast and crew
+- User viewing patterns
+
+## Extended Show Details
+
+Fetch comprehensive information about a show.
+
+```typescript
+const details = await ctx.runAction(api.shows.getExtendedDetails, {
+  externalId: "1396"
+});
+```
+
+### Included Data
+
+<AccordionGroup>
+  <Accordion title="Basic Information">
+    - Title, tagline, overview
+    - Genres and networks
+    - Status (returning, ended, etc.)
+    - Air dates (first and last)
+    - Episode counts and runtime
+  </Accordion>
+  
+  <Accordion title="Cast & Crew">
+    - Top 20 cast members with roles
+    - Creators and executive producers
+    - Directors and writers
+    - Profile images
+  </Accordion>
+  
+  <Accordion title="Media">
+    - Poster and backdrop images
+    - Trailers and teasers from YouTube
+  </Accordion>
+  
+  <Accordion title="Streaming Availability">
+    - Provider names and logos
+    - Deep links to watch
+    - Availability type (Stream, Buy, Rent)
+  </Accordion>
+  
+  <Accordion title="Recommendations">
+    - Similar shows
+    - Content ratings
+    - IMDb ID for cross-referencing
+  </Accordion>
+  
+  <Accordion title="Seasons & Episodes">
+    - Season list with air dates
+    - Episode counts per season
+  </Accordion>
+</AccordionGroup>
+
+### Caching
+
+Extended details are cached for 7 days:
+
+```typescript
+// From convex/shows.ts:8-10
+const SHOW_DETAILS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+```
+
+## Season & Episode Details
+
+Fetch detailed information about a specific season.
+
+```typescript
+const season = await ctx.runAction(api.shows.getSeasonDetails, {
+  externalId: "1396",
+  seasonNumber: 3
+});
+```
+
+### Episode Data
+
+Each episode includes:
+- Episode number and title
+- Air date
+- Runtime
+- Overview/synopsis
+- Still image
+- TMDB ratings (average and count)
+- Director and writers
+- Guest stars (top 5)
+
+From `convex/shows.ts:587-617`:
+
+```typescript
+const episodes = (data.episodes ?? []).map((episode: any) => ({
+  id: episode.id,
+  name: episode.name ?? `Episode ${episode.episode_number}`,
+  episodeNumber: episode.episode_number ?? 0,
+  seasonNumber: episode.season_number ?? args.seasonNumber,
+  airDate: episode.air_date ?? null,
+  runtime: episode.runtime ?? null,
+  overview: episode.overview ?? null,
+  stillPath: episode.still_path
+    ? `https://image.tmdb.org/t/p/w780${episode.still_path}`
+    : null,
+  voteAverage: episode.vote_average ?? 0,
+  voteCount: episode.vote_count ?? 0,
+  crew:
+    episode.crew
+      ?.filter((person: any) =>
+        ["Director", "Writer", "Screenplay", "Story"].includes(person.job),
+      )
+      .slice(0, 4)
+      .map((person: any) => ({
+        id: person.id,
+        name: person.name,
+        job: person.job,
+      })) ?? [],
+  guestStars:
+    episode.guest_stars?.slice(0, 5).map((person: any) => ({
+      id: person.id,
+      name: person.name,
+      character: person.character ?? null,
+    })) ?? [],
+}));
+```
+
+### Adaptive Caching
+
+Season cache duration depends on recency:
+
+```typescript
+// From convex/shows.ts:166-181
+function getSeasonDetailsCacheTtlMs(airDate?: string | null) {
+  if (!airDate) {
+    return RECENT_SEASON_DETAILS_CACHE_TTL_MS;
+  }
+
+  const airTime = new Date(airDate).getTime();
+  if (!Number.isFinite(airTime)) {
+    return RECENT_SEASON_DETAILS_CACHE_TTL_MS;
+  }
+
+  const ageMs = Date.now() - airTime;
+  if (ageMs <= 180 * 24 * 60 * 60 * 1000) {
+    return RECENT_SEASON_DETAILS_CACHE_TTL_MS;  // 7 days
+  }
+
+  return ARCHIVE_SEASON_DETAILS_CACHE_TTL_MS;   // 180 days
+}
+```
+
+Recent seasons (< 180 days old) are cached for 7 days, while older seasons are cached for 180 days.
+
+## Bulk Import
+
+Import large batches of shows from TMDB.
+
+### Starting an Import Job
+
+```typescript
+const job = await ctx.runAction(internal.tmdbImport.startTopTvImport, {
+  targetCount: 10000,
+  pagesPerBatch: 10
+});
+```
+
+### Job Status
+
+```typescript
+const status = await ctx.runQuery(internal.tmdbImport.getImportJob, {
+  jobId: job.jobId
+});
+
+// {
+//   status: "running",
+//   targetCount: 10000,
+//   showsProcessed: 2340,
+//   pagesProcessed: 117,
+//   nextPage: 118,
+//   ...
+// }
+```
+
+### Import Process
+
+1. Queries TMDB's `/discover/tv` endpoint sorted by popularity
+2. Processes shows in batches (20 per page)
+3. Upserts shows into the database
+4. Normalizes titles and metadata
+5. Continues until target count reached
+
+From `convex/tmdbImport.ts:209-266`:
+
+```typescript
+export const upsertTmdbShowsBatch = internalMutation({
+  args: { shows: v.array(importShowValidator) },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+
+    for (const show of args.shows) {
+      const existing = await ctx.db
+        .query("shows")
+        .withIndex("by_external", (q) =>
+          q.eq("externalSource", show.externalSource)
+           .eq("externalId", show.externalId),
+        )
+        .unique();
+
+      if (existing) {
+        await ctx.db.patch(existing._id, {
+          title: show.title,
+          originalTitle: show.originalTitle,
+          year: show.year,
+          overview: show.overview,
+          posterUrl: show.posterUrl,
+          // ... more fields
+          updatedAt: now,
+        });
+        continue;
+      }
+
+      await ctx.db.insert("shows", { /* ... */ });
+    }
+
+    return args.shows.length;
+  },
+});
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Watch Tracking" icon="tv" href="/features/tracking">
+    Start tracking the shows you discover
+  </Card>
+  <Card title="Social Features" icon="users" href="/features/social">
+    See what friends are watching
+  </Card>
+  <Card title="Release Calendar" icon="calendar" href="/features/calendar">
+    Track upcoming episodes
+  </Card>
+</CardGroup>

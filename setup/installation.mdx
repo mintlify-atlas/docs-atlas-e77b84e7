@@ -1,0 +1,142 @@
+---
+title: Installation
+description: Get Plotlist running on your local development environment
+---
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+<Steps>
+  <Step title="Node.js">
+    Plotlist requires **Node.js 18 or higher**. We recommend using the latest LTS version.
+    
+    ```bash
+    node --version
+    # Should output v18.x.x or higher
+    ```
+  </Step>
+
+  <Step title="Package Manager">
+    You can use npm (comes with Node.js), yarn, or pnpm. This documentation uses npm.
+  </Step>
+
+  <Step title="Expo Development Environment">
+    Set up your environment for React Native development:
+    
+    - **iOS**: macOS with Xcode installed
+    - **Android**: Android Studio with SDK and emulator configured
+    - **Physical Device**: Expo Go app installed (easier for quick testing)
+    
+    See [Expo's environment setup guide](https://docs.expo.dev/get-started/installation/) for detailed instructions.
+  </Step>
+</Steps>
+
+## Clone the Repository
+
+Clone the Plotlist repository to your local machine:
+
+```bash
+git clone <repository-url>
+cd plotlist
+```
+
+## Install Dependencies
+
+Install all required packages:
+
+<CodeGroup>
+```bash npm
+npm install
+```
+
+```bash yarn
+yarn install
+```
+
+```bash pnpm
+pnpm install
+```
+</CodeGroup>
+
+This will install all dependencies defined in `package.json`, including:
+
+- **Expo SDK ~54.0**: The core Expo framework
+- **React & React Native**: UI framework (React 19.1.0, React Native 0.81.5)
+- **Convex**: Backend and database (^1.31.7)
+- **@convex-dev/auth**: Authentication library (^0.0.90)
+- **Expo Router**: File-based navigation
+- **NativeWind**: Tailwind CSS for React Native
+- **React Native Reanimated**: Animations and gestures
+
+<Note>
+The installation may take a few minutes as it downloads and builds native dependencies.
+</Note>
+
+## Project Structure Overview
+
+After installation, you'll see the following project structure:
+
+```text
+plotlist/
+├── app/              # Expo Router screens and navigation
+├── components/       # Reusable UI components
+├── convex/           # Backend: schema, queries, mutations, actions
+├── lib/              # Client utilities and helpers
+├── assets/           # Images, fonts, and static resources
+├── package.json      # Dependencies and scripts
+├── convex.json       # Convex configuration
+├── .env.example      # Environment variable template
+└── tsconfig.json     # TypeScript configuration
+```
+
+### Key Directories
+
+- **`app/`**: Contains all app screens using Expo Router's file-based routing
+- **`components/`**: Shared UI building blocks used across the app
+- **`convex/`**: Backend logic including database schema, API functions, and background jobs
+- **`lib/`**: Client-side helpers for auth, formatting, contacts, and preferences
+
+## Verify Installation
+
+Run a type check to verify everything is set up correctly:
+
+```bash
+npm run typecheck
+```
+
+If successful, you should see no errors. The project uses TypeScript throughout for type safety.
+
+<Warning>
+Before running the app, you need to configure environment variables and set up Convex. See the next sections:
+- [Environment Variables](/setup/environment)
+- [Convex Setup](/setup/convex)
+</Warning>
+
+## Available Scripts
+
+Once everything is configured, you can use these commands:
+
+| Command | Description |
+|---------|-------------|
+| `npm start` | Start Expo development server |
+| `npm run ios` | Run on iOS simulator |
+| `npm run android` | Run on Android emulator |
+| `npm run web` | Run in web browser |
+| `npm run convex` | Start Convex development mode |
+| `npm run typecheck` | Run TypeScript type checking |
+| `npm run lint` | Run ESLint |
+| `npm run test` | Run Jest test suite |
+| `npm run check` | Run typecheck, lint, and tests together |
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="gear" href="/setup/environment">
+    Configure your `.env` file with required API keys and secrets
+  </Card>
+  
+  <Card title="Convex Setup" icon="database" href="/setup/convex">
+    Set up your Convex project and run the development server
+  </Card>
+</CardGroup>

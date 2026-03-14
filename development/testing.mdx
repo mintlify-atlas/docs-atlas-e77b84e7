@@ -1,0 +1,320 @@
+---
+title: Testing
+description: Run and write tests for Plotlist components and business logic
+---
+
+Plotlist uses Jest and React Native Testing Library for unit and integration tests. Tests cover UI components, utilities, and business logic.
+
+## Running Tests
+
+### Run All Tests
+
+```bash
+npm run test
+```
+
+This runs all tests in the `tests/` directory using Jest with the `--runInBand` flag (sequential execution) and sets the timezone to UTC for consistent date formatting.
+
+### Watch Mode
+
+For active development, use watch mode to re-run tests on file changes:
+
+```bash
+npm run test:watch
+```
+
+This launches Jest in interactive watch mode, where you can:
+- Press `a` to run all tests
+- Press `f` to run only failed tests
+- Press `p` to filter by filename pattern
+- Press `t` to filter by test name pattern
+- Press `q` to quit watch mode
+
+### Run Specific Tests
+
+To run a single test file:
+
+```bash
+npm run test -- seasonGuide.test.ts
+```
+
+Or use a pattern:
+
+```bash
+npm run test -- --testPathPattern=components
+```
+
+## Test Configuration
+
+Jest is configured in `jest.config.js`:
+
+```javascript
+module.exports = {
+  preset: "jest-expo/ios",
+  roots: ["<rootDir>/tests"],
+  setupFilesAfterEnv: ["<rootDir>/tests/setup.ts"],
+  testMatch: ["**/*.test.ts", "**/*.test.tsx"],
+  clearMocks: true,
+};
+```
+
+- **Preset:** `jest-expo/ios` provides React Native and Expo environment setup
+- **Roots:** Tests live in the `tests/` directory
+- **Setup:** `tests/setup.ts` configures mocks and global test utilities
+- **Test Match:** Runs files ending in `.test.ts` or `.test.tsx`
+- **Clear Mocks:** Automatically resets mock state between tests
+
+### Test Setup
+
+The `tests/setup.ts` file mocks dependencies and configures the testing environment:
+
+```typescript
+import { afterEach, jest } from "@jest/globals";
+import { cleanup } from "@testing-library/react-native";
+
+// Mock expo-haptics to avoid native module errors
+jest.mock("expo-haptics", () => ({
+  ImpactFeedbackStyle: {
+    Light: "light",
+    Medium: "medium",
+    Soft: "soft",
+  },
+  impactAsync: jest.fn(),
+  notificationAsync: jest.fn(),
+  selectionAsync: jest.fn(),
+}));
+
+// Clean up after each test
+afterEach(() => {
+  cleanup();
+});
+```
+
+This ensures components don't carry over state between tests and native modules are properly mocked.
+
+## Test Structure
+
+Tests are organized in the `tests/` directory:
+
+```
+tests/
+├── setup.ts                        # Global test configuration
+├── components/                     # Component tests
+│   ├── AuthGate.test.tsx
+│   ├── CalendarScreen.test.tsx
+│   ├── ContactInviteRow.test.tsx
+│   ├── EpisodeGuide.test.tsx
+│   ├── PrimaryButton.test.tsx
+│   ├── ReleaseCalendarPreview.test.tsx
+│   ├── TasteMatchSummary.test.tsx
+│   └── TextField.test.tsx
+├── authStorage.test.ts             # Utility tests
+├── contactSync.test.ts
+├── deviceContacts.test.ts
+├── embeddingUtils.test.ts
+├── format.test.ts
+├── phone.test.ts
+├── preferences.test.ts
+├── releaseCalendar.test.ts
+├── seasonDetails.test.ts
+└── seasonGuide.test.ts
+```
+
+### Component Tests
+
+Component tests use `@testing-library/react-native` to render and interact with UI:
+
+```typescript
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { TextField } from "../../components/TextField";
+
+describe("TextField", () => {
+  it("renders label, prefix, hint, and forwards text changes", () => {
+    const onChangeText = jest.fn();
+
+    render(
+      <TextField
+        label="Username"
+        value="ethan"
+        onChangeText={onChangeText}
+        prefix="@"
+        hint="Visible on your profile"
+      />
+    );
+
+    fireEvent.changeText(screen.getByDisplayValue("ethan"), "showboxd");
+
+    expect(screen.getByText("Username")).toBeTruthy();
+    expect(screen.getByText("@")).toBeTruthy();
+    expect(screen.getByText("Visible on your profile")).toBeTruthy();
+    expect(onChangeText).toHaveBeenCalledWith("showboxd");
+  });
+});
+```
+
+**Key patterns:**
+- Use `render()` to mount components
+- Use `screen.getByText()`, `screen.getByDisplayValue()`, etc. to query elements
+- Use `fireEvent` to simulate user interactions
+- Use `jest.fn()` to create mock callbacks and verify they're called correctly
+
+### Utility Tests
+
+Utility and business logic tests focus on pure functions:
+
+```typescript
+import { describe, expect, it } from "@jest/globals";
+import { formatPhoneNumber } from "../lib/phone";
+
+describe("formatPhoneNumber", () => {
+  it("formats US phone numbers with area code", () => {
+    expect(formatPhoneNumber("+15551234567")).toBe("(555) 123-4567");
+  });
+
+  it("handles international numbers", () => {
+    expect(formatPhoneNumber("+441234567890")).toBe("+44 1234 567890");
+  });
+});
+```
+
+Utility tests are faster and easier to maintain because they don't require rendering components.
+
+## Testing React Native Components
+
+### Querying Elements
+
+Use semantic queries when possible:
+
+```typescript
+// Preferred: semantic queries
+screen.getByText("Submit");
+screen.getByLabelText("Email");
+screen.getByPlaceholderText("Enter your name");
+screen.getByDisplayValue("current value");
+
+// Fallback: test IDs
+screen.getByTestId("submit-button");
+```
+
+### Simulating User Events
+
+```typescript
+import { fireEvent } from "@testing-library/react-native";
+
+// Text input
+fireEvent.changeText(input, "new value");
+
+// Button press
+fireEvent.press(button);
+
+// Scroll
+fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 500 } } });
+```
+
+### Async Testing
+
+Use `waitFor` for async updates:
+
+```typescript
+import { waitFor } from "@testing-library/react-native";
+
+it("loads data after mount", async () => {
+  render(<ShowList />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Breaking Bad")).toBeTruthy();
+  });
+});
+```
+
+### Mocking Hooks and Contexts
+
+Mock custom hooks and Convex queries:
+
+```typescript
+jest.mock("convex/react", () => ({
+  useQuery: jest.fn(),
+  useMutation: jest.fn(),
+}));
+
+import { useQuery } from "convex/react";
+
+it("displays user profile", () => {
+  (useQuery as jest.Mock).mockReturnValue({
+    username: "ethan",
+    bio: "TV enthusiast",
+  });
+
+  render(<ProfileScreen />);
+  expect(screen.getByText("@ethan")).toBeTruthy();
+});
+```
+
+## Testing Convex Functions
+
+Convex functions (queries, mutations, actions) can be tested using `convex-test` or by writing unit tests for the business logic they contain.
+
+For now, Plotlist focuses on testing client-side utilities and components. Backend logic is manually tested through the Convex Dashboard and integration testing in the app.
+
+<Note>
+Future versions may add `convex-test` for isolated backend function testing.
+</Note>
+
+## Best Practices
+
+### Write Tests That Resemble User Behavior
+
+- Query by text users see, not implementation details
+- Simulate real interactions (press, scroll, type)
+- Test outputs and side effects, not internal state
+
+### Keep Tests Isolated
+
+- Each test should set up its own data and mocks
+- Don't rely on test execution order
+- Clean up after each test (handled automatically by `afterEach(cleanup)`)
+
+### Use Descriptive Test Names
+
+```typescript
+// Good
+it("shows validation error when phone number is invalid", () => {});
+
+// Bad
+it("handles input", () => {});
+```
+
+### Test Edge Cases
+
+- Empty states
+- Loading states
+- Error states
+- Boundary conditions (e.g., max length, empty arrays)
+
+### Avoid Over-Mocking
+
+- Mock only external dependencies (APIs, native modules)
+- Test real component behavior when possible
+- Use minimal mocks to keep tests realistic
+
+## CI Integration
+
+Tests run automatically in CI as part of the `check` script:
+
+```bash
+npm run check
+```
+
+This runs:
+1. TypeScript type checking (`npm run typecheck`)
+2. ESLint linting (`npm run lint`)
+3. Jest tests (`npm run test`)
+
+All three must pass before merging changes.
+
+## Next Steps
+
+- [Review Available Scripts](/development/scripts) for all npm commands
+- [Learn the Architecture](/architecture/overview) to understand what to test
+- [Read the Testing Library Docs](https://callstack.github.io/react-native-testing-library/) for advanced patterns

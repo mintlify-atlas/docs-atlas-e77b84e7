@@ -1,0 +1,420 @@
+---
+title: "Social Components"
+description: "User profiles, feeds, reviews, and social interaction components"
+---
+
+## UserRow
+
+Displays user information with follow button and optional taste match.
+
+**Location**: `source/components/UserRow.tsx`
+
+### Usage
+
+```tsx
+<UserRow
+  userId={user._id}
+  displayName="Jane Doe"
+  username="janedoe"
+  avatarUrl={user.avatarUrl}
+  subtitle="Loves sci-fi shows"
+  isFollowing={true}
+  followsYou={true}
+  mutualCount={12}
+  showFollowButton={true}
+  taste={{
+    percent: 87,
+    sharedFavoriteShows: [...]
+  }}
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `userId` | `Id<"users">` | - | User ID |
+| `displayName` | `string \| null` | - | Display name |
+| `username` | `string \| null` | - | Username |
+| `avatarUrl` | `string \| null` | - | Avatar image URL |
+| `subtitle` | `string \| null` | - | Custom subtitle |
+| `isFollowing` | `boolean` | `false` | Whether you follow them |
+| `followsYou` | `boolean` | `false` | Whether they follow you |
+| `isMutualFollow` | `boolean` | `false` | Mutual follow status |
+| `mutualCount` | `number` | `0` | Mutual followers count |
+| `inContacts` | `boolean` | `false` | In your contacts |
+| `showFollowButton` | `boolean` | `true` | Show follow/following button |
+| `taste` | `TasteMatchData \| null` | `null` | Taste match data |
+
+### Auto-Generated Subtitle
+
+If no custom `subtitle` is provided, generates one from relationship data:
+
+```tsx
+// Examples:
+"In your contacts · Mutual follow · 12 mutuals"
+"Follows you · 5 mutuals"
+"In your contacts"
+```
+
+### Taste Match Integration
+
+When `taste` prop is provided, displays compact taste match below user info:
+
+```tsx
+type TasteMatchData = {
+  percent: number;
+  sharedFavoriteShows: Array<{
+    showId?: string;
+    title: string;
+    posterUrl?: string | null;
+  }>;
+};
+```
+
+---
+
+## FeedItem
+
+Displays a feed item (currently supports reviews).
+
+**Location**: `source/components/FeedItem.tsx`
+
+### Usage
+
+```tsx
+<FeedItem
+  item={{
+    type: "review",
+    timestamp: Date.now(),
+    review: {
+      _id: "abc123",
+      rating: 5,
+      reviewText: "Amazing show!"
+    },
+    user: {
+      _id: "user123",
+      displayName: "Jane Doe",
+      username: "janedoe"
+    },
+    avatarUrl: "https://...",
+    show: {
+      _id: "show123",
+      title: "Breaking Bad",
+      year: 2008,
+      posterUrl: "https://..."
+    }
+  }}
+/>
+```
+
+### Props
+
+```tsx
+type FeedReviewItem = {
+  type: "review";
+  timestamp: number;
+  review: {
+    _id: string;
+    rating: number;
+    reviewText: string;
+  };
+  user?: {
+    _id: string;
+    displayName?: string | null;
+    username?: string | null;
+  } | null;
+  avatarUrl?: string | null;
+  show?: {
+    _id: string;
+    title: string;
+    year?: number | null;
+    posterUrl?: string | null;
+  } | null;
+};
+```
+
+### Features
+
+- Clickable user avatar/name to view profile
+- Clickable card to view full review
+- Formatted timestamp ("2 hours ago", etc.)
+- Show poster thumbnail
+- Review text preview (3 lines max)
+
+---
+
+## ReviewRow
+
+Compact review display with rating, author info, and spoiler indicator.
+
+**Location**: `source/components/ReviewRow.tsx`
+
+### Usage
+
+```tsx
+<ReviewRow
+  id={review._id}
+  showTitle="Breaking Bad"
+  posterUrl={show.posterUrl}
+  rating={5}
+  reviewText="One of the greatest shows ever made..."
+  authorName="Jane Doe"
+  authorUsername="janedoe"
+  authorAvatarUrl={user.avatarUrl}
+  createdAt={review.createdAt}
+  spoiler={false}
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `id` | `string` | Yes | Review ID |
+| `showTitle` | `string` | No | Show name |
+| `posterUrl` | `string \| null` | No | Show poster |
+| `rating` | `number` | Yes | Star rating (0-5) |
+| `reviewText` | `string` | Yes | Review content |
+| `authorName` | `string \| null` | No | Author display name |
+| `authorUsername` | `string \| null` | No | Author username |
+| `authorAvatarUrl` | `string \| null` | No | Author avatar |
+| `createdAt` | `number` | No | Timestamp |
+| `spoiler` | `boolean` | No | Contains spoilers |
+
+### Display Logic
+
+- **With author**: Shows avatar, name as title, show as subtitle
+- **Without author**: Shows poster, show title as title, username as subtitle
+
+```tsx
+const titleLabel = authorName ?? showTitle ?? "Review";
+const subtitleLabel = authorName && showTitle 
+  ? showTitle 
+  : authorUsername ? `@${authorUsername}` : null;
+```
+
+---
+
+## ListRow
+
+Swipeable list item with delete action.
+
+**Location**: `source/components/ListRow.tsx`
+
+### Usage
+
+```tsx
+<ListRow
+  id={list._id}
+  title="My Favorite Sci-Fi Shows"
+  description="The best science fiction TV series of all time"
+  onDelete={() => deleteList(list._id)}
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `id` | `string` | Yes | List ID |
+| `title` | `string` | Yes | List title |
+| `description` | `string \| null` | No | List description |
+| `onDelete` | `() => void` | No | Delete callback |
+
+### Swipe Actions
+
+- **Swipe left**: Reveals delete button
+- **Tap delete**: Shows confirmation alert
+- **Confirm delete**: Calls `onDelete` callback
+
+```tsx
+Alert.alert(
+  "Delete list",
+  `Are you sure you want to delete "${title}"? This cannot be undone.`,
+  [
+    { text: "Cancel", style: "cancel" },
+    { text: "Delete", style: "destructive", onPress: onDelete }
+  ]
+);
+```
+
+---
+
+## Comments
+
+Comment thread component with posting and pagination.
+
+**Location**: `source/components/Comments.tsx`
+
+### Usage
+
+```tsx
+<Comments
+  targetType="review"
+  targetId={review._id}
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `targetType` | `"review" \| "log" \| "list"` | What is being commented on |
+| `targetId` | `string` | ID of the target item |
+
+### Features
+
+- **Input Field**: Text input with "Post" button
+- **Authentication Gate**: Disabled for logged-out users
+- **Pagination**: "Load more" button for additional comments
+- **FlashList**: Efficient rendering for long threads
+
+```tsx
+const { results: comments, status, loadMore } = usePaginatedQuery(
+  api.comments.listForTarget,
+  { targetType, targetId },
+  { initialNumItems: 20 }
+);
+```
+
+---
+
+## ContactsSyncCard
+
+Prompt card for contacts sync with primary/secondary actions.
+
+**Location**: `source/components/ContactsSyncCard.tsx`
+
+### Usage
+
+```tsx
+<ContactsSyncCard
+  title="Find your friends"
+  description="Sync your contacts to see who's already on Plotlist"
+  buttonLabel="Sync Contacts"
+  onPress={handleSync}
+  secondaryLabel="Maybe later"
+  onSecondaryPress={handleDismiss}
+  onDismiss={handleDismiss}
+  loading={isSyncing}
+  meta="12 friends found"
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `title` | `string` | Yes | Card title |
+| `description` | `string` | Yes | Explanation text |
+| `buttonLabel` | `string` | Yes | Primary button text |
+| `onPress` | `() => void` | Yes | Primary action |
+| `secondaryLabel` | `string` | No | Secondary button text |
+| `onSecondaryPress` | `() => void` | No | Secondary action |
+| `onDismiss` | `() => void` | No | Close button handler |
+| `loading` | `boolean` | No | Show loading state |
+| `meta` | `string \| null` | No | Status/count text |
+
+### Layout
+
+- **Title** with optional dismiss (×) button
+- **Description** text
+- **Meta** text (e.g., "12 friends found")
+- **Primary button** (`PrimaryButton`)
+- **Secondary button** (`SecondaryButton`, optional)
+
+---
+
+## ContactInviteRow
+
+Row for inviting contacts not yet on the platform.
+
+**Location**: `source/components/ContactInviteRow.tsx`
+
+### Usage
+
+```tsx
+<ContactInviteRow
+  displayName="John Smith"
+  invitedAt={null}
+  onInvite={() => sendSMSInvite(contact)}
+  disabled={false}
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `displayName` | `string` | - | Contact name |
+| `invitedAt` | `number \| null` | - | Timestamp of last invite |
+| `onInvite` | `() => void` | - | Invite callback |
+| `disabled` | `boolean` | `false` | Disable invite button |
+
+### Button States
+
+- **Never invited**: "Invite by SMS" (brand button)
+- **Previously invited**: "Invite again" (secondary button)
+- **Disabled**: Gray button, no action
+
+```tsx
+function formatInviteState(invitedAt?: number | null) {
+  if (!invitedAt) {
+    return "Invite by SMS";
+  }
+  return "Invite again";
+}
+```
+
+## Best Practices
+
+### UserRow Composition
+
+Combine relationship indicators for rich context:
+
+```tsx
+<UserRow
+  userId={user._id}
+  displayName={user.displayName}
+  username={user.username}
+  avatarUrl={user.avatarUrl}
+  // Relationship context
+  isFollowing={relationship.isFollowing}
+  followsYou={relationship.followsYou}
+  isMutualFollow={relationship.isMutualFollow}
+  mutualCount={relationship.mutualCount}
+  inContacts={relationship.inContacts}
+  // Taste compatibility
+  taste={tasteMatch}
+/>
+```
+
+### FeedItem Extension
+
+Extend `FeedItemProps` for additional activity types:
+
+```tsx
+type FeedWatchlistItem = {
+  type: "watchlist";
+  timestamp: number;
+  user: UserInfo;
+  show: ShowInfo;
+};
+
+type FeedItemProps = FeedReviewItem | FeedWatchlistItem;
+```
+
+### Comment Moderation
+
+Add moderation controls to `Comments` component:
+
+```tsx
+<Comments
+  targetType="review"
+  targetId={reviewId}
+  onReport={(commentId) => reportComment(commentId)}
+  onDelete={(commentId) => deleteComment(commentId)}
+  canModerate={isAuthor || isAdmin}
+/>
+```

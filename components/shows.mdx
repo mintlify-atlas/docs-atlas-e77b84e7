@@ -1,0 +1,363 @@
+---
+title: "Show Components"
+description: "Components for displaying and interacting with TV shows"
+---
+
+## Poster
+
+Displays a show poster image with consistent aspect ratio and styling.
+
+**Location**: `source/components/Poster.tsx`
+
+### Usage
+
+```tsx
+import { Poster } from "./components/Poster";
+
+<Poster uri={show.posterUrl} size="md" />
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `uri` | `string \| null` | - | Image URL |
+| `size` | `"sm" \| "md" \| "lg"` | `"md"` | Preset size |
+| `width` | `number` | - | Custom width (overrides size) |
+| `className` | `string` | - | Additional styles |
+
+### Sizes
+
+- **sm**: 60px wide × 90px tall
+- **md**: 90px wide × 135px tall  
+- **lg**: 140px wide × 210px tall
+
+All posters maintain 2:3 aspect ratio with 12px border radius.
+
+```tsx
+const dimension = width ?? (size === "sm" ? 60 : size === "lg" ? 140 : 90);
+return (
+  <Image
+    source={uri ? { uri } : undefined}
+    style={{ width: dimension, height: dimension * 1.5, borderRadius: 12 }}
+    contentFit="cover"
+    transition={200}
+  />
+);
+```
+
+---
+
+## ShowRow
+
+A clickable row displaying show information with poster thumbnail.
+
+**Location**: `source/components/ShowRow.tsx`
+
+### Usage
+
+```tsx
+<ShowRow
+  id={show._id}
+  title="Breaking Bad"
+  year={2008}
+  posterUrl={show.posterUrl}
+  subtitle="5 seasons · Crime Drama"
+  onPress={() => console.log("Pressed!")}
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `id` | `string` | Yes | Show ID for navigation |
+| `title` | `string` | Yes | Show title |
+| `year` | `number \| null` | No | Release year |
+| `posterUrl` | `string \| null` | No | Poster image URL |
+| `subtitle` | `string` | No | Additional info (genre, status, etc.) |
+| `onPress` | `() => void` | No | Custom press handler |
+
+### Default Behavior
+
+If no `onPress` is provided, navigates to `/show/{id}`:
+
+```tsx
+const handlePress = () => {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  if (onPress) {
+    onPress();
+  } else {
+    router.push(`/show/${id}`);
+  }
+};
+```
+
+---
+
+## EpisodeGuide
+
+Comprehensive episode browsing component with season grouping, watch tracking, and progressive loading.
+
+**Location**: `source/components/EpisodeGuide.tsx`
+
+### Usage
+
+```tsx
+<EpisodeGuide
+  seasons={seasons}
+  visibleSeasonCount={visibleCount}
+  seasonDetailsByNumber={seasonDetails}
+  seasonLoadStateByNumber={loadStates}
+  seasonLoadErrorByNumber={errors}
+  isAuthenticated={isAuthenticated}
+  watchedEpisodeSet={watchedSet}
+  myEpisodeRatingMap={ratingsMap}
+  isEpisodeAvailable={(airDate) => new Date(airDate) <= new Date()}
+  onLoadMoreSeasons={handleLoadMore}
+  onRetrySeason={handleRetry}
+  onMarkSeasonWatched={handleMarkSeason}
+  onUnmarkSeasonWatched={handleUnmarkSeason}
+  onToggleEpisode={handleToggleEpisode}
+  onSelectEpisode={handleSelectEpisode}
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `seasons` | `EpisodeGuideSeason[]` | List of seasons |
+| `visibleSeasonCount` | `number` | Number of seasons to show |
+| `seasonDetailsByNumber` | `Record<number, Details>` | Episode data by season |
+| `seasonLoadStateByNumber` | `Record<number, LoadState>` | Loading states |
+| `seasonLoadErrorByNumber` | `Record<number, string>` | Error messages |
+| `isAuthenticated` | `boolean` | Whether user is logged in |
+| `watchedEpisodeSet` | `Set<string>` | Set of watched episode keys |
+| `myEpisodeRatingMap` | `Map<string, Rating>` | User ratings by episode |
+| `isEpisodeAvailable` | `(airDate) => boolean` | Check if episode aired |
+| `onLoadMoreSeasons` | `() => void` | Load more seasons |
+| `onRetrySeason` | `(season) => void` | Retry failed season load |
+| `onMarkSeasonWatched` | `(season, episodes) => void` | Mark all episodes watched |
+| `onUnmarkSeasonWatched` | `(season) => void` | Unmark all episodes |
+| `onToggleEpisode` | `(season, episode) => void` | Toggle episode watched |
+| `onSelectEpisode` | `(name, season, episode) => void` | Open episode details |
+
+### Types
+
+```tsx
+type EpisodeGuideEpisode = {
+  id: number | string;
+  name: string;
+  episodeNumber: number;
+  airDate?: string | null;
+  overview?: string | null;
+  stillPath?: string | null;
+  voteAverage?: number;
+  voteCount?: number;
+};
+
+type EpisodeGuideSeason = {
+  id: number | string;
+  name: string;
+  season_number: number;
+  air_date?: string | null;
+  episode_count?: number;
+};
+
+type SeasonLoadState = "idle" | "loading" | "error" | "loaded";
+```
+
+### Features
+
+- **Progressive Loading**: Load seasons on demand
+- **Watch Tracking**: Mark individual episodes or entire seasons
+- **Progress Indicators**: Visual progress bars for season completion
+- **Episode Cards**: Horizontal scrolling cards with thumbnails
+- **Availability Check**: Gray out unaired episodes
+- **User Ratings**: Show personal ratings vs TMDB ratings
+- **Error Handling**: Retry failed season loads
+
+---
+
+## StatusSelector
+
+An animated bottom sheet for selecting show watch status with haptic feedback.
+
+**Location**: `source/components/StatusSelector.tsx`
+
+### Usage
+
+```tsx
+<StatusSelector
+  currentStatus={show.status}
+  onSelect={(status) => updateShowStatus(status)}
+  onRemove={() => removeFromList()}
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `currentStatus` | `WatchStatus \| null` | Yes | Current status |
+| `onSelect` | `(status) => void` | Yes | Callback when status selected |
+| `onRemove` | `() => void` | No | Callback to remove status |
+
+### Watch Statuses
+
+```tsx
+type WatchStatus = "watchlist" | "watching" | "completed" | "dropped";
+```
+
+| Status | Icon | Color | Description |
+|--------|------|-------|-------------|
+| `watchlist` | bookmark | Sky blue | Save to watch later |
+| `watching` | play-circle | Purple | Currently watching |
+| `completed` | checkmark-circle | Green | Finished watching |
+| `dropped` | close-circle | Red | Stopped watching |
+
+### Interactions
+
+- **Tap button**: Open bottom sheet
+- **Long press**: Also opens sheet
+- **Tap same status**: Removes status (calls `onRemove`)
+- **Swipe down**: Dismiss sheet
+
+---
+
+## SimilarShowCard
+
+Compact card for displaying similar/recommended shows.
+
+**Location**: `source/components/SimilarShowCard.tsx`
+
+### Usage
+
+```tsx
+<SimilarShowCard
+  showId={show._id}
+  title="The Wire"
+  posterUrl={show.posterUrl}
+  rating={8.9}
+  subtitle="5 seasons"
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `externalId` | `string` | TMDB ID (if not in DB) |
+| `showId` | `string` | Internal show ID |
+| `title` | `string` | Show title |
+| `posterPath` | `string \| null` | TMDB poster path |
+| `posterUrl` | `string \| null` | Full poster URL |
+| `rating` | `number` | TMDB rating (0-10) |
+| `subtitle` | `string \| null` | Additional info |
+
+### Auto-Ingestion
+
+If show doesn't exist locally, automatically ingests from TMDB:
+
+```tsx
+const handlePress = async () => {
+  if (showId) {
+    router.push(`/show/${showId}`);
+    return;
+  }
+  
+  // Ingest from TMDB catalog
+  const nextShowId = await ingestShow({
+    externalSource: "tmdb",
+    externalId,
+    title,
+    posterUrl: posterUrl ?? posterPath,
+  });
+  
+  router.push(`/show/${nextShowId}`);
+};
+```
+
+---
+
+## VideoPlayer
+
+YouTube video player with thumbnail preview.
+
+**Location**: `source/components/VideoPlayer.tsx`
+
+### Usage
+
+```tsx
+<VideoPlayer
+  videoKey="dQw4w9WgXcQ"
+  title="Official Trailer"
+  type="Trailer"
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `videoKey` | `string` | YouTube video ID |
+| `title` | `string` | Video title |
+| `type` | `string` | Video type (Trailer, Teaser, etc.) |
+
+### VideoPlayerModal
+
+Full-screen modal for video playback (automatically used by `VideoPlayer`).
+
+**Location**: `source/components/VideoPlayerModal.tsx`
+
+```tsx
+<VideoPlayerModal
+  visible={isVisible}
+  onClose={() => setVisible(false)}
+  videoKey="dQw4w9WgXcQ"
+  title="Official Trailer"
+/>
+```
+
+---
+
+## TasteMatchSummary
+
+Displays taste compatibility between users with shared favorite shows.
+
+**Location**: `source/components/TasteMatchSummary.tsx`
+
+### Usage
+
+```tsx
+<TasteMatchSummary
+  percent={87}
+  sharedFavoriteShows={[
+    { showId: "1", title: "Breaking Bad", posterUrl: "..." },
+    { showId: "2", title: "The Wire", posterUrl: "..." }
+  ]}
+  variant="card"
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `percent` | `number` | - | Match percentage (0-100) |
+| `sharedFavoriteShows` | `SharedFavoriteShow[]` | - | Common favorites |
+| `variant` | `"compact" \| "card"` | `"card"` | Display style |
+
+### Variants
+
+- **card**: Full card with border, padding, and "Taste Match" label
+- **compact**: Minimal version for inline display (used in `UserRow`)
+
+```tsx
+type SharedFavoriteShow = {
+  showId?: string;
+  title: string;
+  posterUrl?: string | null;
+};
+```

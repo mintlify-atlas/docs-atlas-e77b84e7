@@ -1,0 +1,593 @@
+---
+title: "Form Components"
+description: "Input fields, buttons, pickers, and form controls"
+---
+
+## TextField
+
+Text input component with label, validation, and optional prefix.
+
+**Location**: `source/components/TextField.tsx`
+
+### Usage
+
+```tsx
+<TextField
+  label="Username"
+  value={username}
+  onChangeText={setUsername}
+  placeholder="Choose a username"
+  prefix="@"
+  hint="Letters, numbers, and underscores only"
+  error={usernameError}
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `label` | `string` | - | Field label |
+| `value` | `string` | - | Current value |
+| `onChangeText` | `(text) => void` | - | Change handler |
+| `placeholder` | `string` | - | Placeholder text |
+| `secureTextEntry` | `boolean` | `false` | Hide text (passwords) |
+| `autoCapitalize` | `string` | `"none"` | Auto-capitalization |
+| `multiline` | `boolean` | `false` | Multiline input |
+| `keyboardType` | `string` | - | Keyboard type |
+| `textContentType` | `string` | - | iOS autofill hint |
+| `autoComplete` | `string` | - | Android autofill |
+| `maxLength` | `number` | - | Character limit |
+| `editable` | `boolean` | `true` | Enable/disable input |
+| `prefix` | `string` | - | Prefix text (e.g., "@") |
+| `hint` | `string` | - | Help text below input |
+| `error` | `string` | - | Error message |
+| `className` | `string` | - | Additional styles |
+
+### Validation States
+
+```tsx
+// Normal state
+<TextField
+  label="Email"
+  value={email}
+  onChangeText={setEmail}
+  hint="We'll never share your email"
+/>
+
+// Error state
+<TextField
+  label="Email"
+  value={email}
+  onChangeText={setEmail}
+  error="Invalid email address"
+/>
+```
+
+### Multiline Example
+
+```tsx
+<TextField
+  label="Review"
+  value={reviewText}
+  onChangeText={setReviewText}
+  placeholder="Write your review..."
+  multiline
+  maxLength={500}
+/>
+```
+
+---
+
+## PrimaryButton
+
+Main call-to-action button with loading state.
+
+**Location**: `source/components/PrimaryButton.tsx`
+
+### Usage
+
+```tsx
+<PrimaryButton
+  label="Save Changes"
+  onPress={handleSave}
+  loading={isSaving}
+  disabled={!hasChanges}
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `label` | `string` | - | Button text |
+| `onPress` | `() => void` | - | Press handler |
+| `disabled` | `boolean` | `false` | Disable button |
+| `loading` | `boolean` | `false` | Show loading spinner |
+| `className` | `string` | - | Additional styles |
+
+### States
+
+- **Normal**: Brand blue background, white text
+- **Pressed**: Darker blue background
+- **Disabled**: 50% opacity, no interaction
+- **Loading**: Spinner + text, no interaction
+
+```tsx
+<Pressable
+  onPress={handlePress}
+  disabled={disabled || loading}
+  className="rounded-full bg-brand-500 px-5 py-3.5 active:bg-brand-600"
+>
+  {loading && <ActivityIndicator color="#fff" />}
+  <Text className="text-base font-semibold text-white">{label}</Text>
+</Pressable>
+```
+
+---
+
+## SecondaryButton
+
+Secondary action button with border style.
+
+**Location**: `source/components/SecondaryButton.tsx`
+
+### Usage
+
+```tsx
+<SecondaryButton
+  label="Cancel"
+  onPress={handleCancel}
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `label` | `string` | Button text |
+| `onPress` | `() => void` | Press handler |
+| `className` | `string` | Additional styles |
+
+### Styling
+
+- Border with `dark-border` color
+- Secondary text color
+- Hover state with `dark-hover` background
+
+---
+
+## StarRating
+
+Interactive 5-star rating component with half-star support.
+
+**Location**: `source/components/StarRating.tsx`
+
+### Usage
+
+```tsx
+// Editable
+<StarRating
+  value={rating}
+  onChange={setRating}
+  size={32}
+/>
+
+// Read-only
+<StarRating
+  value={4.5}
+  readonly
+  size={24}
+/>
+```
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `value` | `number` | - | Rating (0-5, supports .5) |
+| `onChange` | `(value) => void` | - | Change handler |
+| `size` | `number` | `28` | Star icon size |
+| `readonly` | `boolean` | `false` | Disable interaction |
+
+### Interaction Pattern
+
+1. **First tap**: Set to full star (e.g., tap 4 → rating = 4)
+2. **Second tap**: Set to half star (tap 4 again → rating = 3.5)
+3. **Third tap**: Clear rating (tap 4 again → rating = 0)
+
+```tsx
+const handlePress = (star: number) => {
+  if (value === star) {
+    onChange(star - 0.5); // Half star
+  } else if (value === star - 0.5) {
+    onChange(0); // Clear
+  } else {
+    onChange(star); // Full star
+  }
+};
+```
+
+---
+
+## FilterDropdown
+
+Bottom sheet dropdown for filtering options.
+
+**Location**: `source/components/FilterDropdown.tsx`
+
+### Usage
+
+```tsx
+<FilterDropdown
+  options={[
+    { value: "all", label: "All Shows", count: 234 },
+    { value: "watchlist", label: "Watchlist", count: 12 },
+    { value: "watching", label: "Watching", count: 5 },
+    { value: "completed", label: "Completed", count: 87 }
+  ]}
+  value={filter}
+  onChange={setFilter}
+/>
+```
+
+### Props
+
+```tsx
+type FilterOption = {
+  value: string;
+  label: string;
+  count?: number;
+};
+
+type FilterDropdownProps = {
+  options: FilterOption[];
+  value: string;
+  onChange: (value: string) => void;
+};
+```
+
+### Features
+
+- **Animated bottom sheet** with swipe-to-dismiss
+- **Option counts** displayed next to labels
+- **Selected indicator** checkmark
+- **Backdrop overlay** dismisses on tap
+
+---
+
+## FilterChips
+
+Horizontal scrolling filter chips.
+
+**Location**: `source/components/FilterChips.tsx`
+
+### Usage
+
+```tsx
+<FilterChips
+  options={[
+    { value: "all", label: "All", count: 234 },
+    { value: "action", label: "Action", count: 45 },
+    { value: "comedy", label: "Comedy", count: 67 }
+  ]}
+  value={selectedGenre}
+  onChange={setSelectedGenre}
+/>
+```
+
+### Props
+
+```tsx
+type FilterOption = {
+  value: string;
+  label: string;
+  count?: number;
+};
+
+type FilterChipsProps = {
+  options: FilterOption[];
+  value: string;
+  onChange: (value: string) => void;
+};
+```
+
+### Styling
+
+- **Selected**: Brand blue background, white text
+- **Unselected**: Border, card background, primary text
+- **Counts**: Smaller, lighter text
+
+---
+
+## SegmentedControl
+
+Animated segmented control with sliding indicator.
+
+**Location**: `source/components/SegmentedControl.tsx`
+
+### Usage
+
+```tsx
+<SegmentedControl
+  options={[
+    { value: "shows", label: "Shows" },
+    { value: "movies", label: "Movies" },
+    { value: "people", label: "People" }
+  ]}
+  value={selectedTab}
+  onChange={setSelectedTab}
+/>
+```
+
+### Props
+
+```tsx
+type SegmentedControlProps = {
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+};
+```
+
+### Animation
+
+Uses `react-native-reanimated` for smooth sliding indicator:
+
+```tsx
+const translateX = useSharedValue(0);
+
+useEffect(() => {
+  translateX.value = withSpring(selectedIndex * segmentWidth, {
+    damping: 20,
+    stiffness: 250,
+    mass: 0.7
+  });
+}, [selectedIndex, segmentWidth]);
+```
+
+---
+
+## SortPicker
+
+Compact sort option picker.
+
+**Location**: `source/components/SortPicker.tsx`
+
+### Usage
+
+```tsx
+<SortPicker
+  options={[
+    { value: "recent", label: "Recent" },
+    { value: "popular", label: "Popular" },
+    { value: "rating", label: "Rating" }
+  ]}
+  value={sortBy}
+  onChange={setSortBy}
+/>
+```
+
+### Props
+
+```tsx
+type SortOption = {
+  value: string;
+  label: string;
+};
+
+type SortPickerProps = {
+  options: SortOption[];
+  value: string;
+  onChange: (value: string) => void;
+};
+```
+
+---
+
+## AvatarCropModal
+
+Full-screen modal for cropping profile pictures.
+
+**Location**: `source/components/AvatarCropModal.tsx`
+
+### Usage
+
+```tsx
+const [cropModalVisible, setCropModalVisible] = useState(false);
+const [selectedImage, setSelectedImage] = useState(null);
+
+<AvatarCropModal
+  visible={cropModalVisible}
+  imageUri={selectedImage?.uri}
+  imageWidth={selectedImage?.width}
+  imageHeight={selectedImage?.height}
+  onCrop={(croppedUri) => {
+    uploadAvatar(croppedUri);
+    setCropModalVisible(false);
+  }}
+  onCancel={() => setCropModalVisible(false)}
+/>
+```
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `visible` | `boolean` | Modal visibility |
+| `imageUri` | `string \| null` | Source image URI |
+| `imageWidth` | `number` | Original image width |
+| `imageHeight` | `number` | Original image height |
+| `onCrop` | `(uri) => void` | Callback with cropped image |
+| `onCancel` | `() => void` | Cancel handler |
+
+### Features
+
+- **Pinch to zoom**: Scale image for precise cropping
+- **Drag to reposition**: Pan image within circular frame
+- **Circular crop area**: 512×512px output
+- **Automatic fitting**: Image scaled to fill crop area
+- **JPEG compression**: 85% quality for optimal size
+
+### Gestures
+
+```tsx
+const pinch = Gesture.Pinch()
+  .onUpdate((e) => {
+    scale.value = Math.max(1, savedScale.value * e.scale);
+  })
+  .onEnd(() => {
+    // Clamp position to bounds
+    savedScale.value = scale.value;
+  });
+
+const pan = Gesture.Pan()
+  .onUpdate((e) => {
+    translateX.value = savedTX.value + e.translationX;
+    translateY.value = savedTY.value + e.translationY;
+  })
+  .onEnd(() => {
+    // Spring back to valid position
+  });
+```
+
+## Form Composition Examples
+
+### Login Form
+
+```tsx
+function LoginForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  return (
+    <View className="gap-4 p-6">
+      <TextField
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        autoComplete="email"
+      />
+      
+      <TextField
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Enter your password"
+        secureTextEntry
+        textContentType="password"
+        autoComplete="password"
+      />
+      
+      <PrimaryButton
+        label="Sign In"
+        onPress={handleSignIn}
+        loading={loading}
+        disabled={!email || !password}
+      />
+      
+      <SecondaryButton
+        label="Forgot Password?"
+        onPress={handleForgotPassword}
+      />
+    </View>
+  );
+}
+```
+
+### Review Form
+
+```tsx
+function ReviewForm() {
+  const [rating, setRating] = useState(0);
+  const [reviewText, setReviewText] = useState("");
+  const [hasSpoilers, setHasSpoilers] = useState(false);
+
+  return (
+    <View className="gap-6 p-6">
+      <View>
+        <Text className="mb-3 text-sm font-semibold text-text-secondary">
+          Your Rating
+        </Text>
+        <StarRating value={rating} onChange={setRating} size={36} />
+      </View>
+      
+      <TextField
+        label="Review"
+        value={reviewText}
+        onChangeText={setReviewText}
+        placeholder="Share your thoughts..."
+        multiline
+        maxLength={1000}
+        hint={`${reviewText.length}/1000 characters`}
+      />
+      
+      <Pressable
+        onPress={() => setHasSpoilers(!hasSpoilers)}
+        className="flex-row items-center gap-2"
+      >
+        <Ionicons
+          name={hasSpoilers ? "checkmark-circle" : "checkmark-circle-outline"}
+          size={24}
+          color={hasSpoilers ? "#0ea5e9" : "#5A6070"}
+        />
+        <Text className="text-text-primary">Contains spoilers</Text>
+      </Pressable>
+      
+      <PrimaryButton
+        label="Post Review"
+        onPress={handlePostReview}
+        disabled={rating === 0 || !reviewText.trim()}
+      />
+    </View>
+  );
+}
+```
+
+### Filter Bar
+
+```tsx
+function FilterBar() {
+  const [status, setStatus] = useState("all");
+  const [genre, setGenre] = useState("all");
+  const [sort, setSort] = useState("recent");
+
+  return (
+    <View className="gap-4 p-4">
+      <FilterDropdown
+        options={[
+          { value: "all", label: "All Shows", count: 234 },
+          { value: "watchlist", label: "Watchlist", count: 12 },
+          { value: "watching", label: "Watching", count: 5 }
+        ]}
+        value={status}
+        onChange={setStatus}
+      />
+      
+      <FilterChips
+        options={[
+          { value: "all", label: "All Genres" },
+          { value: "drama", label: "Drama", count: 89 },
+          { value: "comedy", label: "Comedy", count: 45 }
+        ]}
+        value={genre}
+        onChange={setGenre}
+      />
+      
+      <SortPicker
+        options={[
+          { value: "recent", label: "Recent" },
+          { value: "rating", label: "Top Rated" },
+          { value: "title", label: "A-Z" }
+        ]}
+        value={sort}
+        onChange={setSort}
+      />
+    </View>
+  );
+}
+```

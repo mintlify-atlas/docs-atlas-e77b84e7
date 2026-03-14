@@ -1,0 +1,462 @@
+---
+title: 'Client Architecture'
+description: 'Expo + React Native client structure with Expo Router and NativeWind'
+---
+
+## Technology Stack
+
+The Plotlist client is built with modern React Native tooling:
+
+- **Expo 54**: Managed React Native workflow with native modules
+- **Expo Router 6**: File-based routing system
+- **React Native 0.81**: Cross-platform mobile framework  
+- **NativeWind 4**: Tailwind CSS for React Native
+- **React Native Reanimated 4**: High-performance animations
+- **React Native Gesture Handler**: Touch gesture handling
+- **FlashList**: Optimized list rendering
+
+See `package.json:19-52` for the complete dependency list.
+
+## Project Structure
+
+```text
+app/                 # Expo Router screens and flows
+├── (auth)/          # Authentication flow
+│   ├── _layout.tsx
+│   └── sign-in.tsx
+├── (onboarding)/    # First-run onboarding
+│   ├── _layout.tsx
+│   ├── index.tsx    # Profile setup
+│   ├── follow.tsx   # Find people
+│   └── shows.tsx    # Pick favorites
+├── (tabs)/          # Main tab navigation
+│   ├── _layout.tsx
+│   ├── home.tsx     # Feed and discovery
+│   ├── search.tsx   # Search shows and people
+│   ├── log.tsx      # Activity log
+│   └── profile.tsx  # User profile
+├── admin/           # Admin-only screens
+│   └── reports.tsx  # Content moderation
+├── show/            # Show detail pages
+├── profile/         # User profile pages
+├── review/          # Review detail pages
+├── list/            # List detail pages
+├── settings/        # App settings
+├── calendar.tsx     # Release calendar
+├── _layout.tsx      # Root layout with providers
+└── index.tsx        # App entry point
+
+components/          # Reusable UI components
+├── AuthGate.tsx     # Auth state handler
+├── Avatar.tsx       # User avatar display
+├── Poster.tsx       # Show poster image
+├── FeedItem.tsx     # Activity feed item
+├── EpisodeGuide.tsx # Season/episode list
+├── Comments.tsx     # Comment threads
+├── LikeButton.tsx   # Like/unlike button
+├── ListRow.tsx      # List item display
+└── ...              # 30+ more components
+
+lib/                 # Client-side utilities
+├── convex.ts        # Convex client setup
+├── authStorage.ts   # Secure token storage
+├── contactSync.ts   # Contact hashing logic
+├── format.ts        # Date/time formatting
+├── phone.ts         # Phone number utilities
+└── ...              # More helpers
+```
+
+## Routing with Expo Router
+
+Expo Router uses file-based routing similar to Next.js:
+
+### File Naming Conventions
+
+- `(folder)/` - **Route group** (doesn't add URL segment)
+- `folder/` - Regular route segment
+- `[id].tsx` - **Dynamic route** parameter
+- `_layout.tsx` - Layout wrapper for child routes
+- `index.tsx` - Default route for a directory
+
+### Example Routes
+
+| File | URL | Description |
+|------|-----|-------------|
+| `app/index.tsx` | `/` | App entry point |
+| `app/(tabs)/home.tsx` | `/home` | Home feed (tab) |
+| `app/show/[id].tsx` | `/show/123` | Show detail page |
+| `app/profile/[id]/index.tsx` | `/profile/456` | User profile |
+| `app/calendar.tsx` | `/calendar` | Release calendar |
+
+### Navigation
+
+Navigation uses Expo Router's hooks:
+
+```typescript
+import { useRouter } from 'expo-router';
+
+const router = useRouter();
+
+// Navigate to a show
+router.push(`/show/${showId}`);
+
+// Go back
+router.back();
+
+// Replace current screen
+router.replace('/home');
+```
+
+### Root Layout
+
+The root layout (`app/_layout.tsx:1-34`) wraps the entire app with providers:
+
+```typescript
+export default function RootLayout() {
+  return (
+    <ConvexAuthProvider client={convex} storage={authStorage}>
+      <SafeAreaProvider>
+        <GestureHandlerRootView>
+          <AuthErrorBoundary>
+            <AuthGate>
+              <Stack screenOptions={{ headerShown: false }} />
+            </AuthGate>
+          </AuthErrorBoundary>
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
+    </ConvexAuthProvider>
+  );
+}
+```
+
+**Provider order** (outside to inside):
+1. **ConvexAuthProvider**: Authentication and Convex client
+2. **SafeAreaProvider**: Safe area insets for notches/home indicators
+3. **GestureHandlerRootView**: Gesture handling support
+4. **AuthErrorBoundary**: Catches auth-related errors
+5. **AuthGate**: Redirects unauthenticated users to sign-in
+6. **Stack**: Navigation container
+
+See `lib/convex.ts:1-13` for Convex client setup and `lib/authStorage.ts` for secure token storage.
+
+## Styling with NativeWind
+
+NativeWind brings Tailwind CSS to React Native:
+
+### Configuration
+
+- `tailwind.config.js` - Tailwind configuration
+- `global.css` - Base styles and CSS variables
+- `nativewind-env.d.ts` - TypeScript definitions
+
+### Usage Example
+
+```typescript
+import { View, Text } from 'react-native';
+
+function Greeting() {
+  return (
+    <View className="flex-1 bg-gray-900 p-4">
+      <Text className="text-xl font-bold text-white">
+        Welcome to Plotlist
+      </Text>
+    </View>
+  );
+}
+```
+
+### Custom Theme
+
+Plotlist uses a dark theme with custom colors defined in `tailwind.config.js`:
+
+- Background colors: `gray-900`, `gray-800`
+- Accent color: Custom blue/purple palette
+- Text colors: `white`, `gray-400`, `gray-500`
+
+## State Management with Convex
+
+Plotlist uses **Convex React hooks** for state management - no Redux or Context API needed.
+
+### Reading Data (Queries)
+
+```typescript
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+
+function ShowList() {
+  const shows = useQuery(api.watchStates.listByStatus, { 
+    status: 'watching' 
+  });
+  
+  if (!shows) return <LoadingSpinner />;
+  
+  return (
+    <FlashList
+      data={shows}
+      renderItem={({ item }) => <ShowCard show={item} />}
+    />
+  );
+}
+```
+
+**Key points**:
+- `useQuery` automatically subscribes to real-time updates
+- Returns `undefined` while loading
+- Re-renders when data changes on the server
+- No manual cache invalidation needed
+
+### Writing Data (Mutations)
+
+```typescript
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+
+function FollowButton({ userId }) {
+  const follow = useMutation(api.follows.create);
+  
+  const handleFollow = async () => {
+    await follow({ followeeId: userId });
+  };
+  
+  return <Button onPress={handleFollow}>Follow</Button>;
+}
+```
+
+**Key points**:
+- `useMutation` returns a function to call the mutation
+- Mutations run server-side with ACID guarantees
+- Related queries update automatically after mutation
+- Optimistic updates can be added for instant UI feedback
+
+### Authentication State
+
+```typescript
+import { useAuthActions } from '@convex-dev/auth/react';
+import { Unauthenticated, Authenticated } from 'convex/react';
+
+function App() {
+  const { signOut } = useAuthActions();
+  
+  return (
+    <>
+      <Unauthenticated>
+        <SignInScreen />
+      </Unauthenticated>
+      
+      <Authenticated>
+        <HomeScreen onSignOut={signOut} />
+      </Authenticated>
+    </>
+  );
+}
+```
+
+See `components/AuthGate.tsx` for the full authentication flow implementation.
+
+## Component Architecture
+
+Plotlist components follow a consistent pattern:
+
+### Component Categories
+
+1. **Layout Components**: `AuthGate`, `LoadingScreen`, `EmptyState`
+2. **Display Components**: `Avatar`, `Poster`, `ShowCard`, `FeedItem`
+3. **Input Components**: `FilterChips`, `FilterDropdown`, `ActionSheet`
+4. **Interactive Components**: `LikeButton`, `FollowButton`, `Comments`
+5. **Complex Components**: `EpisodeGuide`, `ContactsSyncCard`, `AvatarCropModal`
+
+### Example Component
+
+```typescript
+// components/Poster.tsx
+import { Image } from 'expo-image';
+import { View, Text } from 'react-native';
+
+interface PosterProps {
+  url?: string;
+  title: string;
+  width?: number;
+  height?: number;
+}
+
+export function Poster({ url, title, width = 100, height = 150 }: PosterProps) {
+  return (
+    <View className="rounded-lg overflow-hidden">
+      {url ? (
+        <Image 
+          source={{ uri: url }} 
+          style={{ width, height }}
+          contentFit="cover"
+        />
+      ) : (
+        <View 
+          style={{ width, height }}
+          className="bg-gray-800 items-center justify-center"
+        >
+          <Text className="text-gray-500 text-xs text-center p-2">
+            {title}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+```
+
+## Performance Optimizations
+
+### FlashList for Large Lists
+
+Plotlist uses `@shopify/flash-list` instead of `FlatList` for better performance:
+
+```typescript
+import { FlashList } from '@shopify/flash-list';
+
+<FlashList
+  data={items}
+  renderItem={({ item }) => <ItemCard item={item} />}
+  estimatedItemSize={120}
+  // Much faster than FlatList for large lists
+/>
+```
+
+### Image Optimization with expo-image
+
+```typescript
+import { Image } from 'expo-image';
+
+<Image
+  source={{ uri: posterUrl }}
+  contentFit="cover"
+  placeholder={blurhash}
+  transition={200}
+/>
+```
+
+### Lazy Loading Episodes
+
+Episode data is loaded on-demand to avoid fetching unnecessary data:
+
+```typescript
+// Season data is only fetched when user expands a season
+const season = useQuery(
+  showExpanded ? api.shows.getSeasonDetails : undefined,
+  { showId, seasonNumber }
+);
+```
+
+## Navigation Patterns
+
+### Tab Navigation
+
+Main app tabs defined in `app/(tabs)/_layout.tsx`:
+
+- **Home**: Feed, discovery rails, up next
+- **Search**: Find shows and people
+- **Log**: Personal activity history
+- **Profile**: User profile and stats
+
+### Modal Presentation
+
+Some screens are presented as modals:
+
+```typescript
+// Present show detail as modal
+router.push({
+  pathname: '/show/[id]',
+  params: { id: showId, presentation: 'modal' }
+});
+```
+
+### Deep Linking
+
+Expo Router automatically handles deep links:
+
+- `plotlist://show/123` → Show detail page
+- `plotlist://profile/456` → User profile
+
+Configuration in `app.json:9-14`.
+
+## Client-Side Utilities
+
+The `lib/` directory contains helper functions:
+
+### Date Formatting (`lib/format.ts`)
+
+```typescript
+import { formatRelativeTime } from '@/lib/format';
+
+formatRelativeTime(timestamp); // "2 hours ago"
+```
+
+### Contact Hashing (`lib/contactSync.ts`)
+
+```typescript
+import { hashPhoneNumber } from '@/lib/contactSync';
+
+const hash = await hashPhoneNumber(phoneNumber, secret);
+```
+
+### Phone Utilities (`lib/phone.ts`)
+
+```typescript
+import { formatPhoneNumber } from '@/lib/phone';
+
+formatPhoneNumber("+14155551234"); // "(415) 555-1234"
+```
+
+## Testing
+
+Client tests use Jest and React Native Testing Library:
+
+- Configuration: `jest.config.js`
+- Run tests: `npm test`
+- Test files: `tests/` directory
+
+```typescript
+import { render, screen } from '@testing-library/react-native';
+import { Poster } from '@/components/Poster';
+
+test('renders poster with title', () => {
+  render(<Poster title="Breaking Bad" />);
+  expect(screen.getByText('Breaking Bad')).toBeTruthy();
+});
+```
+
+## Development Workflow
+
+1. **Start development server**: `npm start`
+2. **Run on iOS**: Press `i` or `npm run ios`
+3. **Run on Android**: Press `a` or `npm run android`
+4. **Run on web**: Press `w` or `npm run web`
+5. **Clear cache**: Press `shift + d` then "Clear cache"
+
+### Hot Reload
+
+- **Fast Refresh**: Instant reload on save (preserves component state)
+- **Full Reload**: Press `r` to reload app completely
+
+### Type Checking
+
+```bash
+npm run typecheck  # Check TypeScript types
+npm run lint       # Run ESLint
+npm run check      # Run all checks (typecheck + lint + test)
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Backend Architecture" icon="server" href="/architecture/backend">
+    Learn about Convex queries, mutations, and actions
+  </Card>
+  <Card title="Data Model" icon="database" href="/architecture/data-model">
+    Explore the complete database schema
+  </Card>
+  <Card title="API Reference" icon="code" href="/backend/users">
+    Browse all available Convex functions
+  </Card>
+  <Card title="Components" icon="puzzle-piece" href="/components/overview">
+    Component usage guide and examples
+  </Card>
+</CardGroup>

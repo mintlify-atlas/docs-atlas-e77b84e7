@@ -1,0 +1,249 @@
+---
+title: 'Architecture Overview'
+description: 'High-level architecture of Plotlist: Expo client + Convex backend'
+---
+
+## System Architecture
+
+Plotlist is built using a modern, serverless architecture that combines a mobile-first client with a real-time backend infrastructure.
+
+### Technology Stack
+
+<CardGroup cols={2}>
+  <Card title="Client" icon="mobile">
+    - Expo + React Native
+    - Expo Router
+    - NativeWind (Tailwind CSS)
+    - React Native Reanimated
+  </Card>
+  <Card title="Backend" icon="server">
+    - Convex (Database + Backend)
+    - Convex Auth
+    - Real-time queries & mutations
+    - Scheduled cron jobs
+  </Card>
+</CardGroup>
+
+### Architecture Diagram
+
+```mermaid
+graph TB
+    Client["Expo Client<br/>(iOS/Android/Web)"]
+    ConvexAuth["Convex Auth"]
+    ConvexDB[("Convex Database<br/>(Real-time)")]
+    
+    TMDB["TMDB API<br/>(Show Metadata)"]
+    Twilio["Twilio Verify<br/>(OTP)"]  
+    Gemini["Gemini API<br/>(Embeddings)"]
+    
+    Client -->|"Queries/Mutations"| ConvexDB
+    Client -->|"Auth"| ConvexAuth
+    ConvexDB -->|"Actions"| TMDB
+    ConvexDB -->|"Actions"| Twilio
+    ConvexDB -->|"Actions"| Gemini
+    
+    ConvexDB -.->|"Real-time Updates"| Client
+```
+
+## Core Components
+
+### Client Layer
+
+The client is an Expo application that runs on iOS, Android, and web platforms:
+
+- **Expo Router** provides file-based routing from the `app/` directory
+- **NativeWind** enables Tailwind CSS styling in React Native
+- **Convex React hooks** manage real-time data subscriptions
+- **FlashList** optimizes large, scrollable lists
+- **React Native Reanimated** handles animations and gestures
+
+See [Client Architecture](/architecture/client) for details.
+
+### Backend Layer
+
+The backend is powered entirely by Convex, which provides:
+
+- **Database**: NoSQL document store with real-time reactivity
+- **Queries**: Read data with automatic subscription updates
+- **Mutations**: Write data with ACID transactions
+- **Actions**: Run server-side code with external API calls
+- **Cron Jobs**: Scheduled background tasks
+
+See [Backend Architecture](/architecture/backend) for details.
+
+## Data Flow
+
+Plotlist follows a unidirectional data flow pattern:
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Client
+    participant Convex
+    participant TMDB
+    
+    User->>Client: Track show
+    Client->>Convex: mutation.watchStates.create()
+    Convex->>Convex: Check if show exists
+    alt Show not in database
+        Convex->>TMDB: Fetch show details
+        TMDB->>Convex: Show metadata
+        Convex->>Convex: Insert show
+    end
+    Convex->>Convex: Create watchState
+    Convex-->>Client: Real-time update
+    Client-->>User: UI updates automatically
+```
+
+### Real-time Updates
+
+One of Plotlist's key architectural advantages is **real-time data synchronization**:
+
+- All queries automatically subscribe to changes
+- When data changes on the server, the client updates instantly
+- No manual cache invalidation or refetching required
+- Optimistic updates provide immediate UI feedback
+
+**Example**: When a user follows someone, their follower count updates in real-time across all connected clients.
+
+## External Integrations
+
+### TMDB (The Movie Database)
+
+**Purpose**: Primary source for TV show metadata
+
+**Used for**:
+- Show search and discovery
+- Detailed show information (cast, crew, episodes)
+- Season and episode data
+- Poster and backdrop images
+- Provider/streaming availability
+- Release calendar data
+
+**Caching Strategy**: Results are cached in `tmdbDetailsCache`, `tmdbSearchCache`, and `tmdbListCache` tables with configurable TTL.
+
+See `convex/shows.ts`, `convex/tmdbEpisodes.ts`, and `convex/tmdbImport.ts`.
+
+### Twilio Verify
+
+**Purpose**: Phone number authentication
+
+**Used for**:
+- Sending OTP codes during sign-in
+- Verifying phone numbers
+- Secure, passwordless authentication
+
+**Implementation**: Integrated via Convex Auth in `convex/auth.config.ts` and `convex/phone.ts`.
+
+### Google Gemini
+
+**Purpose**: AI-powered recommendations and semantic search
+
+**Used for**:
+- Generating show embeddings for similarity matching
+- Creating user taste profiles
+- Powering "shows like this" recommendations
+- Semantic search queries (e.g., "comfort comedy")
+- Finding similar-taste users
+
+**Implementation**: See `convex/embeddings.ts` and `convex/embeddingUtils.ts`.
+
+## Background Jobs
+
+Plotlist uses Convex cron jobs for periodic maintenance and data refresh tasks. See `convex/crons.ts`:
+
+| Job | Schedule | Purpose |
+|-----|----------|----------|
+| Cleanup expired TMDB cache | Every 6 hours | Remove stale cache entries |
+| Hot show catalog refresh | Every 6 hours | Update popular shows from TMDB |
+| Hot embedding refresh | Every 6 hours | Update embeddings for active shows |
+| Hot episode cache refresh | Every 12 hours | Refresh episode data for popular shows |
+| Full show catalog refresh | Weekly (Sunday 9am) | Complete catalog update |
+| Full embedding refresh | Weekly (Sunday 10:30am) | Regenerate all embeddings |
+| Full episode cache refresh | Weekly (Sunday 12pm) | Refresh all episode data |
+| Tracked release refresh | Every 6 hours | Update release calendar for tracked shows |
+
+See `convex/maintenance.ts` and `convex/releaseCalendar.ts` for implementation details.
+
+## Security & Rate Limiting
+
+### Authentication
+
+- Phone-based authentication via Twilio OTP
+- Session management handled by Convex Auth
+- Secure token storage using Expo SecureStore
+- Optional App Review bypass for testing (see `convex/auth.config.ts`)
+
+### Rate Limiting
+
+Rate limiting is implemented at the mutation level to prevent abuse:
+
+```typescript
+// Example from convex/rateLimit.ts
+await rateLimit(ctx, `review:${userId}`, 10, 60000); // 10 reviews per minute
+```
+
+See `convex/rateLimit.ts` for the implementation.
+
+### Privacy
+
+- Contact phone numbers are hashed before storage (never stored in plaintext)
+- Profile visibility controls for favorites, watchlist, and currently watching
+- Private lists are only visible to the owner
+- Spoiler warnings on reviews
+
+## Deployment Architecture
+
+### Client Deployment
+
+- **Development**: Expo Go or development builds
+- **Production**: EAS Build for iOS/Android app stores
+- **Web**: Expo web build (static export)
+
+Configuration in `eas.json` and `app.json`.
+
+### Backend Deployment
+
+- **Convex**: Serverless deployment, no infrastructure management
+- **Environment Variables**: Configured via Convex dashboard or `.env` file
+- **Type Safety**: Generated TypeScript types in `convex/_generated/`
+
+Run `npx convex dev` locally or deploy with `npx convex deploy`.
+
+## Scalability
+
+Plotlist's architecture is designed to scale:
+
+- **Serverless Backend**: Convex automatically scales based on load
+- **Efficient Queries**: Indexed database queries for fast lookups
+- **Caching**: TMDB responses cached to reduce API calls
+- **Lazy Loading**: Episode guides and season data loaded on demand
+- **FlashList**: Virtualized lists for optimal memory usage
+- **Vector Search**: Optimized embeddings for fast recommendation generation
+
+## Development Workflow
+
+1. **Start Convex**: `npx convex dev` generates types and runs backend locally
+2. **Start Expo**: `npm start` runs the mobile client
+3. **Hot Reload**: Changes to client code reload instantly
+4. **Backend Changes**: Convex hot-reloads queries/mutations/actions
+5. **Type Safety**: Full TypeScript support across client and backend
+
+See the [Getting Started](/setup/installation) guide for setup instructions.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Client Architecture" icon="mobile" href="/architecture/client">
+    Dive into the Expo + React Native client structure
+  </Card>
+  <Card title="Backend Architecture" icon="server" href="/architecture/backend">
+    Explore Convex queries, mutations, and actions
+  </Card>
+  <Card title="Data Model" icon="database" href="/architecture/data-model">
+    Understand the complete database schema
+  </Card>
+  <Card title="API Reference" icon="code" href="/backend/users">
+    Browse the full API documentation
+  </Card>
+</CardGroup>

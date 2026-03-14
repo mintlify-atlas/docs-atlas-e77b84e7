@@ -1,0 +1,364 @@
+---
+title: Watch States
+description: Watch status tracking and management
+---
+
+Manage show watch states including watchlist, watching, completed, and dropped status.
+
+## Mutations
+
+### setStatus
+
+Sets or updates the watch status for a show.
+
+```typescript
+await ctx.runMutation(api.watchStates.setStatus, {
+  showId: showId,
+  status: "watching"
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="status" type="WatchStatus" required>
+  Status: `"watchlist"`, `"watching"`, `"completed"`, or `"dropped"`
+</ParamField>
+
+Automatically updates user counts and clears recommendation cache.
+
+### removeStatus
+
+Removes the watch status for a show.
+
+```typescript
+await ctx.runMutation(api.watchStates.removeStatus, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID to remove status from
+</ParamField>
+
+## Queries
+
+### listForUser
+
+Lists watch states for the current user.
+
+```typescript
+const watching = await ctx.runQuery(api.watchStates.listForUser, {
+  status: "watching",
+  limit: 50
+});
+```
+
+<ParamField path="status" type="WatchStatus" optional>
+  Filter by status
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### listForUserDetailed
+
+Lists watch states with full show details and pagination.
+
+```typescript
+const page = await ctx.runQuery(api.watchStates.listForUserDetailed, {
+  status: "completed",
+  sortBy: "title",
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="status" type="WatchStatus" optional>
+  Filter by status
+</ParamField>
+
+<ParamField path="sortBy" type="string" optional default="date">
+  Sort order: `"date"`, `"title"`, or `"year"`
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options with `numItems` and `cursor`
+</ParamField>
+
+Returns paginated results with show details.
+
+### listPublicWatchlistDetailed
+
+Lists another user's public watchlist.
+
+```typescript
+const watchlist = await ctx.runQuery(api.watchStates.listPublicWatchlistDetailed, {
+  userId: userId,
+  sortBy: "date",
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="sortBy" type="string" optional default="date">
+  Sort order: `"date"`, `"title"`, or `"year"`
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+Respects user privacy settings. Throws error if viewer doesn't have permission.
+
+### getForShow
+
+Gets the current user's watch state for a specific show.
+
+```typescript
+const state = await ctx.runQuery(api.watchStates.getForShow, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+### getCounts
+
+Gets watch state counts for the current user.
+
+```typescript
+const counts = await ctx.runQuery(api.watchStates.getCounts, {});
+// Returns: { watchlist: 42, watching: 8, completed: 156, dropped: 3, total: 209 }
+```
+
+## Watch Logs
+
+Watch logs track individual viewing events and appear in the activity feed.
+
+### add
+
+Creates a watch log entry.
+
+```typescript
+await ctx.runMutation(api.watchLogs.add, {
+  showId: showId,
+  watchedAt: Date.now(),
+  note: "Amazing finale!",
+  seasonNumber: 3,
+  episodeNumber: 10,
+  episodeTitle: "The Rains of Castamere"
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="watchedAt" type="number" required>
+  Timestamp when watched
+</ParamField>
+
+<ParamField path="note" type="string" optional>
+  Optional note (max 500 characters)
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" optional>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" optional>
+  Episode number
+</ParamField>
+
+<ParamField path="episodeTitle" type="string" optional>
+  Episode title (max 200 characters)
+</ParamField>
+
+Creates feed items for user and followers. Rate-limited to 20 logs per minute.
+
+### deleteLog
+
+Deletes a watch log.
+
+```typescript
+await ctx.runMutation(api.watchLogs.deleteLog, {
+  logId: logId
+});
+```
+
+<ParamField path="logId" type="Id<watchLogs>" required>
+  Log ID to delete
+</ParamField>
+
+### updateLog
+
+Updates a watch log.
+
+```typescript
+await ctx.runMutation(api.watchLogs.updateLog, {
+  logId: logId,
+  watchedAt: Date.now(),
+  note: "Updated thoughts"
+});
+```
+
+<ParamField path="logId" type="Id<watchLogs>" required>
+  Log ID
+</ParamField>
+
+<ParamField path="watchedAt" type="number" optional>
+  Updated timestamp
+</ParamField>
+
+<ParamField path="note" type="string" optional>
+  Updated note
+</ParamField>
+
+### listForUser
+
+Lists watch logs for a user.
+
+```typescript
+const logs = await ctx.runQuery(api.watchLogs.listForUser, {
+  userId: userId,
+  limit: 50
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### listForUserDetailed
+
+Lists watch logs with show details and pagination.
+
+```typescript
+const page = await ctx.runQuery(api.watchLogs.listForUserDetailed, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+## Episode Progress
+
+Track individual episode viewing progress.
+
+### toggleEpisode
+
+Toggles episode watched status.
+
+```typescript
+const result = await ctx.runMutation(api.episodeProgress.toggleEpisode, {
+  showId: showId,
+  seasonNumber: 2,
+  episodeNumber: 5,
+  episodeTitle: "The Ghost of Harrenhal",
+  createLog: true
+});
+// Returns: { watched: true } or { watched: false }
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+<ParamField path="episodeTitle" type="string" optional>
+  Episode title
+</ParamField>
+
+<ParamField path="createLog" type="boolean" optional default={true}>
+  Whether to create a watch log entry
+</ParamField>
+
+Automatically transitions watch state to "completed" when all available episodes are watched.
+
+### markSeasonWatched
+
+Marks all episodes in a season as watched.
+
+```typescript
+const result = await ctx.runMutation(api.episodeProgress.markSeasonWatched, {
+  showId: showId,
+  seasonNumber: 1,
+  episodes: [
+    { episodeNumber: 1, title: "Winter Is Coming" },
+    { episodeNumber: 2, title: "The Kingsroad" },
+    // ...
+  ]
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodes" type="array" required>
+  Array of episodes with `episodeNumber` and optional `title`
+</ParamField>
+
+<ParamField path="createLog" type="boolean" optional default={true}>
+  Whether to create a watch log entry
+</ParamField>
+
+### getProgressForShow
+
+Gets episode progress for a show.
+
+```typescript
+const progress = await ctx.runQuery(api.episodeProgress.getProgressForShow, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+Returns all watched episodes for the show.
+
+### getStats
+
+Gets episode watching statistics for the current user.
+
+```typescript
+const stats = await ctx.runQuery(api.episodeProgress.getStats, {});
+// Returns: { totalEpisodes: 1234, showsWithProgress: 45, totalMinutes: 52080 }
+```
+
+### getUpNext
+
+Gets the next unwatched episode for currently watching shows.
+
+```typescript
+const upNext = await ctx.runQuery(api.episodeProgress.getUpNext, {});
+```
+
+Returns a list of shows with:
+- Next episode to watch (season and episode number)
+- Total watched episodes
+- Last watched episode
+- Air date for upcoming episodes

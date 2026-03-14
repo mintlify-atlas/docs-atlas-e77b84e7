@@ -1,0 +1,195 @@
+---
+title: Environment Variables
+description: Configure API keys and environment variables for Plotlist
+---
+
+## Create Your Environment File
+
+Copy the example environment file to create your own:
+
+```bash
+cp .env.example .env
+```
+
+Then fill in the values as described below.
+
+## Required Variables
+
+These variables are essential for Plotlist to function properly.
+
+### EXPO_PUBLIC_CONVEX_URL
+
+Your Convex deployment URL. This is the endpoint your app uses to connect to the Convex backend.
+
+```bash
+EXPO_PUBLIC_CONVEX_URL=https://your-project.convex.cloud
+```
+
+<Note>
+The `EXPO_PUBLIC_` prefix makes this variable accessible in the client-side code. You'll get this URL when you set up your Convex project (see [Convex Setup](/setup/convex)).
+</Note>
+
+### TMDB_API_KEY
+
+The Movie Database (TMDB) API key for fetching TV show metadata, search results, details, and release data.
+
+```bash
+TMDB_API_KEY=your_tmdb_api_key_here
+```
+
+**How to get it:**
+1. Create a free account at [TMDB](https://www.themoviedb.org/)
+2. Go to Settings → API
+3. Request an API key (choose "Developer" option)
+4. Copy the "API Read Access Token" or "API Key (v3 auth)"
+
+See [External Services - TMDB](/setup/external-services#tmdb-api) for detailed setup instructions.
+
+### Twilio Credentials
+
+Twilio powers the phone-based authentication system using SMS OTP (one-time password) verification.
+
+```bash
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=your_auth_token_here
+TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+- **TWILIO_ACCOUNT_SID**: Your Twilio account identifier
+- **TWILIO_AUTH_TOKEN**: Authentication token for API requests
+- **TWILIO_VERIFY_SERVICE_SID**: The Verify service instance used for OTP delivery
+
+**How to get them:**
+1. Create a Twilio account at [twilio.com](https://www.twilio.com/)
+2. Find your Account SID and Auth Token in the Console Dashboard
+3. Create a Verify Service under Verify → Services
+4. Copy the Service SID
+
+See [External Services - Twilio](/setup/external-services#twilio-verify) for detailed setup.
+
+### CONTACT_HASH_SECRET
+
+A secret string used to hash normalized phone numbers before storing contact sync snapshots. This provides privacy-preserving contact discovery.
+
+```bash
+CONTACT_HASH_SECRET=your_random_secret_string_here
+```
+
+<Warning>
+**Security Notice:** Use a strong, random string (at least 32 characters). Keep this value secret and never commit it to version control.
+
+```bash
+# Generate a random secret (example)
+openssl rand -base64 32
+```
+</Warning>
+
+## Optional Variables
+
+### GEMINI_API_KEY
+
+Google Gemini API key for generating embeddings used in:
+- Personalized taste-based recommendations
+- Semantic search ("comfort comedy", "slow-burn sci-fi")
+- Similar show suggestions
+- User taste-match calculations
+
+```bash
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+If not provided, recommendation features will be disabled but the core app functionality will still work.
+
+**How to get it:**
+1. Go to [Google AI Studio](https://aistudio.google.com/)
+2. Create an API key
+3. Enable the Gemini API in your Google Cloud project
+
+See [External Services - Gemini](/setup/external-services#google-gemini-api) for details.
+
+### App Review Bypass Flags
+
+These optional flags are used for testing and App Store review submissions to bypass actual SMS verification.
+
+```bash
+ALLOW_APP_REVIEW_OTP_BYPASS=true
+APP_REVIEW_TEST_PHONE=+15555551234
+APP_REVIEW_TEST_CODE=123456
+```
+
+- **ALLOW_APP_REVIEW_OTP_BYPASS**: Set to `true` to enable the bypass mechanism
+- **APP_REVIEW_TEST_PHONE**: A specific phone number that triggers the bypass
+- **APP_REVIEW_TEST_CODE**: The code that will always work for the test phone
+
+<Note>
+**Development Use Only:** These should only be enabled during development or for App Store review. Never enable this in production with real users.
+</Note>
+
+## Complete Example
+
+Here's a complete `.env` file with all variables:
+
+```bash .env
+# Required - Convex Backend
+EXPO_PUBLIC_CONVEX_URL=https://your-project.convex.cloud
+
+# Required - TMDB (TV Show Metadata)
+TMDB_API_KEY=your_tmdb_api_key_here
+
+# Required - Twilio (Phone Authentication)
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=your_twilio_auth_token
+TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Required - Contact Hashing
+CONTACT_HASH_SECRET=your_strong_random_secret_here
+
+# Optional - AI Recommendations
+GEMINI_API_KEY=your_gemini_api_key_here
+
+# Optional - Testing/Review
+ALLOW_APP_REVIEW_OTP_BYPASS=false
+APP_REVIEW_TEST_PHONE=
+APP_REVIEW_TEST_CODE=
+```
+
+## Verification
+
+After setting up your environment variables:
+
+1. Ensure your `.env` file is in the project root
+2. Restart your development server if it's already running
+3. The values will be loaded when you start the app
+
+<Warning>
+**Never commit your `.env` file to version control.** The `.gitignore` file should already exclude it, but double-check:
+
+```bash
+# Verify .env is ignored
+git status
+# .env should NOT appear in the list
+```
+</Warning>
+
+## Troubleshooting
+
+**Variables not loading?**
+- Make sure the file is named exactly `.env` (not `.env.txt` or similar)
+- Restart your Expo dev server after making changes
+- Check that `EXPO_PUBLIC_` prefix is used for client-accessible variables
+
+**Convex connection errors?**
+- Verify `EXPO_PUBLIC_CONVEX_URL` is correctly formatted
+- Ensure your Convex deployment is running (`npx convex dev`)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Convex Setup" icon="database" href="/setup/convex">
+    Set up and configure your Convex backend
+  </Card>
+  
+  <Card title="External Services" icon="link" href="/setup/external-services">
+    Get API keys for TMDB, Twilio, and Gemini
+  </Card>
+</CardGroup>

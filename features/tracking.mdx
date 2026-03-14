@@ -1,0 +1,375 @@
+---
+title: Watch Tracking
+description: Track your TV show progress with watch states, episode logs, and ratings
+---
+
+Plotlist provides comprehensive tracking for your TV shows, from high-level watch states to granular episode-by-episode progress.
+
+## Watch States
+
+Every show you track has a status that indicates your relationship with it. These states help organize your library and power personalized features.
+
+### Available States
+
+<CardGroup cols={2}>
+  <Card title="Watchlist" icon="bookmark">
+    Shows you plan to watch but haven't started yet
+  </Card>
+  <Card title="Watching" icon="play">
+    Shows you're currently watching
+  </Card>
+  <Card title="Completed" icon="check">
+    Shows you've finished watching
+  </Card>
+  <Card title="Dropped" icon="xmark">
+    Shows you've stopped watching
+  </Card>
+</CardGroup>
+
+### Setting a Watch State
+
+```typescript
+await ctx.runMutation(api.watchStates.setStatus, {
+  showId: "j57abc123...",
+  status: "watching"
+});
+```
+
+### Auto-Completion
+
+Plotlist automatically transitions shows from "watching" to "completed" when you've marked all available episodes as watched. The system:
+
+- Checks TMDB data for total episode counts
+- Compares against your watched episode progress
+- Updates status when all aired episodes are marked watched
+- Transitions back to "watching" if new episodes become available
+
+From `convex/episodeProgress.ts:156-171`:
+
+```typescript
+if (
+  existingState.status !== "completed" &&
+  watchedCount >= availableEpisodes
+) {
+  await transitionWatchState(ctx, user, showId, "completed", now);
+  return;
+}
+
+if (
+  existingState.status === "completed" &&
+  watchedCount > 0 &&
+  watchedCount < availableEpisodes
+) {
+  await transitionWatchState(ctx, user, showId, "watching", now);
+}
+```
+
+## Watch Logs
+
+Watch logs record when you watch shows or individual episodes. They appear in your activity feed and can include notes.
+
+### Creating a Watch Log
+
+**For entire show:**
+
+```typescript
+await ctx.runMutation(api.watchLogs.add, {
+  showId: "j57abc123...",
+  watchedAt: Date.now(),
+  note: "Great finale!"
+});
+```
+
+**For specific episode:**
+
+```typescript
+await ctx.runMutation(api.watchLogs.add, {
+  showId: "j57abc123...",
+  watchedAt: Date.now(),
+  seasonNumber: 1,
+  episodeNumber: 3,
+  episodeTitle: "The One with the Thumb",
+  note: "Classic episode"
+});
+```
+
+### Log Properties
+
+- `watchedAt`: Timestamp of when you watched (defaults to now)
+- `note`: Optional text note (max 500 characters)
+- `seasonNumber` & `episodeNumber`: For episode-specific logs
+- `episodeTitle`: Episode name for context
+
+### Feed Integration
+
+When you create a watch log, it automatically appears in:
+- Your personal feed
+- Your followers' feeds (up to 500 followers)
+
+From `convex/watchLogs.ts:38-56`:
+
+```typescript
+const followers = await ctx.db
+  .query("follows")
+  .withIndex("by_followee_createdAt", (q) => q.eq("followeeId", user._id))
+  .collect();
+const followerIds = followers.slice(0, 500).map((f) => f.followerId);
+const feedOwners = [user._id, ...followerIds];
+await Promise.all(
+  feedOwners.map((ownerId) =>
+    ctx.db.insert("feedItems", {
+      ownerId,
+      actorId: user._id,
+      type: "log",
+      targetId: logId,
+      showId: args.showId,
+      timestamp: args.watchedAt,
+      createdAt: now,
+    }),
+  ),
+);
+```
+
+## Episode Progress
+
+Track individual episodes you've watched. This powers "Up Next" suggestions and completion detection.
+
+### Toggling an Episode
+
+```typescript
+const result = await ctx.runMutation(api.episodeProgress.toggleEpisode, {
+  showId: "j57abc123...",
+  seasonNumber: 1,
+  episodeNumber: 5,
+  episodeTitle: "The One with the East German Laundry Detergent",
+  createLog: true // Also create a watch log
+});
+
+// result.watched = true if marked, false if unmarked
+```
+
+### Batch Operations
+
+Mark an entire season as watched:
+
+```typescript
+await ctx.runMutation(api.episodeProgress.markSeasonWatched, {
+  showId: "j57abc123...",
+  seasonNumber: 1,
+  episodes: [
+    { episodeNumber: 1, title: "Pilot" },
+    { episodeNumber: 2, title: "The One with the Sonogram at the End" },
+    // ...
+  ],
+  createLog: true
+});
+```
+
+Unmark an entire season:
+
+```typescript
+await ctx.runMutation(api.episodeProgress.unmarkSeasonWatched, {
+  showId: "j57abc123...",
+  seasonNumber: 1
+});
+```
+
+### Progress Statistics
+
+Get viewing stats across all your shows:
+
+```typescript
+const stats = await ctx.runQuery(api.episodeProgress.getStats, {});
+// {
+//   totalEpisodes: 1247,
+//   showsWithProgress: 42,
+//   totalMinutes: 52374
+// }
+```
+
+### Up Next
+
+Find the next unwatched episode for shows you're watching:
+
+```typescript
+const upNext = await ctx.runQuery(api.episodeProgress.getUpNext, {});
+// Returns sorted list of next episodes to watch
+```
+
+The algorithm:
+1. Finds shows with status "watching" or "completed"
+2. Determines the next unwatched episode based on air dates
+3. Identifies upcoming episodes not yet aired
+4. Excludes shows that are ended with all episodes watched
+
+## Ratings & Reviews
+
+Rate shows (1-5 stars) and write reviews. Both show-level and episode-level ratings are supported.
+
+### Creating a Review
+
+**Show-level review:**
+
+```typescript
+await ctx.runMutation(api.reviews.create, {
+  showId: "j57abc123...",
+  rating: 4.5,
+  reviewText: "A masterclass in television drama...",
+  spoiler: false
+});
+```
+
+**Episode-level rating:**
+
+```typescript
+await ctx.runMutation(api.reviews.rateEpisode, {
+  showId: "j57abc123...",
+  seasonNumber: 3,
+  episodeNumber: 9,
+  episodeTitle: "Ozymandias",
+  rating: 5.0,
+  reviewText: "The greatest episode of television ever made",
+  spoiler: true
+});
+```
+
+### Review Constraints
+
+<Warning>
+  Each user can only create:
+  - **One review per show** (show-level)
+  - **One rating per episode** (episode-level)
+  
+  Attempting to create a duplicate will throw an error.
+</Warning>
+
+### Rating Scale
+
+Ratings must be between 0.5 and 5.0, typically in 0.5 increments:
+
+- 0.5 - 1.5: Poor
+- 2.0 - 2.5: Fair  
+- 3.0 - 3.5: Good
+- 4.0 - 4.5: Great
+- 5.0: Masterpiece
+
+### Review Properties
+
+- `rating`: Number between 0.5 and 5.0 (required)
+- `reviewText`: Text content (optional, max 5000 characters)
+- `spoiler`: Boolean flag to hide review content by default
+- `seasonNumber` & `episodeNumber`: For episode ratings
+- `episodeTitle`: Episode name for context
+
+### Editing Reviews
+
+```typescript
+await ctx.runMutation(api.reviews.edit, {
+  reviewId: "k68def456...",
+  rating: 4.0,
+  reviewText: "Updated thoughts after rewatch...",
+  spoiler: false
+});
+```
+
+### Episode Rating Statistics
+
+Get aggregated ratings for an episode:
+
+```typescript
+const stats = await ctx.runQuery(api.reviews.getEpisodeStats, {
+  showId: "j57abc123...",
+  seasonNumber: 3,
+  episodeNumber: 9
+});
+// { averageRating: 4.9, reviewCount: 1247 }
+```
+
+### Social Integration
+
+<Info>
+  Only **show-level reviews** appear in social feeds. Episode ratings are personal tracking tools and don't generate feed items.
+</Info>
+
+From `convex/reviews.ts:78-100`:
+
+```typescript
+// Only create feed items for show-level reviews (not episode ratings)
+if (!isEpisodeReview) {
+  const followers = await ctx.db
+    .query("follows")
+    .withIndex("by_followee_createdAt", (q) =>
+      q.eq("followeeId", user._id),
+    )
+    .collect();
+  const followerIds = followers.slice(0, 500).map((f) => f.followerId);
+
+  const feedOwners = [user._id, ...followerIds];
+  await Promise.all(
+    feedOwners.map((ownerId) =>
+      ctx.db.insert("feedItems", {
+        ownerId,
+        actorId: user._id,
+        type: "review",
+        targetId: reviewId,
+        showId: args.showId,
+        timestamp: now,
+        createdAt: now,
+      }),
+    ),
+  );
+}
+```
+
+## Database Schema
+
+From `convex/schema.ts`:
+
+```typescript
+watchStates: defineTable({
+  userId: v.id("users"),
+  showId: v.id("shows"),
+  status: v.union(
+    v.literal("watchlist"),
+    v.literal("watching"),
+    v.literal("completed"),
+    v.literal("dropped"),
+  ),
+  updatedAt: v.number(),
+})
+
+episodeProgress: defineTable({
+  userId: v.id("users"),
+  showId: v.id("shows"),
+  seasonNumber: v.number(),
+  episodeNumber: v.number(),
+  watchedAt: v.number(),
+})
+
+reviews: defineTable({
+  authorId: v.id("users"),
+  showId: v.id("shows"),
+  rating: v.number(),
+  reviewText: v.optional(v.string()),
+  spoiler: v.boolean(),
+  seasonNumber: v.optional(v.number()),
+  episodeNumber: v.optional(v.number()),
+  episodeTitle: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.optional(v.number()),
+})
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Social Features" icon="users" href="/features/social">
+    Share your activity with followers
+  </Card>
+  <Card title="Discovery" icon="compass" href="/features/discovery">
+    Find new shows to watch
+  </Card>
+  <Card title="Release Calendar" icon="calendar" href="/features/calendar">
+    Track upcoming episodes
+  </Card>
+</CardGroup>

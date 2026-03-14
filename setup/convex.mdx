@@ -1,0 +1,331 @@
+---
+title: Convex Setup
+description: Configure and run the Convex backend for Plotlist
+---
+
+## What is Convex?
+
+Plotlist uses [Convex](https://convex.dev) as its backend platform, providing:
+
+- **Database**: Type-safe, reactive document database
+- **API Functions**: Queries, mutations, and actions
+- **Real-time**: Automatic subscription and live updates
+- **Authentication**: Built-in auth with Convex Auth
+- **Background Jobs**: Scheduled functions and cron jobs
+- **File Storage**: For user avatars and list covers
+
+## Create a Convex Project
+
+If you haven't already, create a Convex account and project:
+
+<Steps>
+  <Step title="Sign up for Convex">
+    Go to [convex.dev](https://convex.dev) and create a free account.
+  </Step>
+
+  <Step title="Initialize your project">
+    Run the Convex initialization command in your project directory:
+    
+    ```bash
+    npx convex dev
+    ```
+    
+    This will:
+    - Create a new Convex project (or link to an existing one)
+    - Generate authentication files
+    - Deploy your schema and functions
+    - Start watching for changes
+  </Step>
+
+  <Step title="Get your deployment URL">
+    After initialization, you'll receive a deployment URL like:
+    
+    ```
+    https://your-project.convex.cloud
+    ```
+    
+    Add this to your `.env` file as `EXPO_PUBLIC_CONVEX_URL`.
+  </Step>
+</Steps>
+
+## Understanding convex.json
+
+The `convex.json` file configures how Convex builds and deploys your backend:
+
+```json convex.json
+{
+  "functions": "convex/",
+  "node": {
+    "externalPackages": []
+  },
+  "generateCommonJSApi": false,
+  "codegen": {
+    "staticApi": true,
+    "staticDataModel": true
+  }
+}
+```
+
+### Configuration Options
+
+- **`functions`**: Directory containing your Convex functions (queries, mutations, actions)
+- **`node.externalPackages`**: NPM packages that should run in Node.js environment (empty for Plotlist)
+- **`generateCommonJSApi`**: Generate CommonJS exports (disabled for better tree-shaking)
+- **`codegen.staticApi`**: Generate TypeScript types for all functions
+- **`codegen.staticDataModel`**: Generate TypeScript types for database schema
+
+<Note>
+The `staticApi` and `staticDataModel` options enable full type safety between your frontend and backend. You'll get autocomplete and type checking for all database queries and mutations.
+</Note>
+
+## Schema and Data Model
+
+Plotlist's database schema is defined in `convex/schema.ts`. The schema includes:
+
+### Core Tables
+
+- **`users`**: User profiles, authentication, onboarding, and statistics
+- **`shows`**: TV show catalog with TMDB metadata
+- **`watchStates`**: User's show tracking (watchlist, watching, completed, dropped)
+- **`watchLogs`**: Episode and show watch history
+- **`episodeProgress`**: Track which episodes have been watched
+- **`reviews`**: Show and episode ratings and reviews
+- **`lists`**: Custom user-curated show collections
+- **`listItems`**: Shows within lists with ordering
+
+### Social Tables
+
+- **`follows`**: User follow relationships
+- **`likes`**: Likes on reviews, logs, and lists
+- **`comments`**: Comments on user-generated content
+- **`contactSyncEntries`**: Privacy-preserving contact discovery
+- **`feedItems`**: Activity feed for followed users
+
+### AI/ML Tables
+
+- **`showEmbeddings`**: Vector embeddings for similarity and recommendations
+- **`userTasteProfiles`**: Computed user taste vectors
+- **`userTasteCaches`**: Cached recommendation results
+
+### Cache Tables
+
+- **`tmdbDetailsCache`**: Cached show details from TMDB
+- **`tmdbSearchCache`**: Cached search results
+- **`releaseEvents`**: Upcoming episode air dates
+- **`showReleaseSyncState`**: Sync status for release data
+
+### Background Job Tables
+
+- **`tmdbImportJobs`**: Bulk show catalog import tracking
+- **`tmdbEpisodeCacheJobs`**: Season metadata caching jobs
+- **`showEmbeddingJobs`**: Embedding generation job tracking
+
+<Note>
+You can explore the full schema in `convex/schema.ts:1`. The schema uses Convex's validator system (`v` from `convex/values`) for runtime type safety.
+</Note>
+
+## Convex Auth Configuration
+
+Authentication is configured in `convex/auth.config.ts`:
+
+```typescript convex/auth.config.ts
+export default {
+  providers: [
+    {
+      domain: process.env.CONVEX_SITE_URL,
+      applicationID: "convex",
+    },
+  ],
+};
+```
+
+This configures **Convex Auth** (@convex-dev/auth) for phone-based authentication using Twilio Verify.
+
+### How Authentication Works
+
+1. User enters their phone number
+2. Convex action triggers Twilio Verify to send OTP via SMS
+3. User enters the verification code
+4. Convex Auth validates and creates/updates user session
+5. Session tokens are stored in Expo SecureStore
+
+<Note>
+The actual Twilio integration code is in the Convex backend actions. Make sure your Twilio environment variables are set correctly (see [Environment Variables](/setup/environment)).
+</Note>
+
+## Running Convex Development Server
+
+Start the Convex development server to enable live backend updates:
+
+```bash
+npm run convex
+# or
+npx convex dev
+```
+
+This command:
+
+- Watches for changes in `convex/` directory
+- Automatically deploys updates to your dev deployment
+- Regenerates TypeScript types when schema changes
+- Shows logs from your backend functions
+
+<Warning>
+**Keep this running during development.** If you stop the Convex dev server, your app won't be able to connect to the backend.
+</Warning>
+
+## Code Generation
+
+Convex automatically generates TypeScript types for type-safe database access:
+
+```bash
+npm run convex:codegen
+# or
+npx convex codegen
+```
+
+This creates files in `convex/_generated/` including:
+
+- **`api.d.ts`**: Type definitions for all queries, mutations, and actions
+- **`dataModel.d.ts`**: Type definitions for database schema
+- **`server.d.ts`**: Server-side helper types
+
+These files are automatically generated when you run `npx convex dev`, so you typically don't need to run this command manually.
+
+<Note>
+The `convex/_generated` directory includes placeholder files so TypeScript works before Convex is configured. Once you run `npx convex dev`, these are replaced with your actual generated types.
+</Note>
+
+## Using Convex in Your Code
+
+### Client-Side Queries
+
+Import and use Convex hooks in your React components:
+
+```typescript
+import { useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
+
+export function MyComponent() {
+  const shows = useQuery(api.shows.list);
+  
+  if (!shows) return <Text>Loading...</Text>;
+  
+  return (
+    <>
+      {shows.map(show => (
+        <ShowCard key={show._id} show={show} />
+      ))}
+    </>
+  );
+}
+```
+
+### Client-Side Mutations
+
+Mutate data with the `useMutation` hook:
+
+```typescript
+import { useMutation } from "convex/react";
+import { api } from "../convex/_generated/api";
+
+export function AddToWatchlist({ showId }) {
+  const addToWatchlist = useMutation(api.watchStates.add);
+  
+  const handleAdd = async () => {
+    await addToWatchlist({ showId, status: "watchlist" });
+  };
+  
+  return <Button onPress={handleAdd}>Add to Watchlist</Button>;
+}
+```
+
+### Defining Backend Functions
+
+Create functions in the `convex/` directory:
+
+```typescript convex/myFunctions.ts
+import { query, mutation } from "./_generated/server";
+import { v } from "convex/values";
+
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query("shows").take(100);
+  },
+});
+
+export const create = mutation({
+  args: {
+    title: v.string(),
+    year: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("shows", {
+      title: args.title,
+      year: args.year,
+      // ... other required fields
+    });
+  },
+});
+```
+
+## Dashboard and Monitoring
+
+Access your Convex dashboard at [dashboard.convex.dev](https://dashboard.convex.dev) to:
+
+- View database tables and documents
+- Monitor function performance and logs
+- Manage deployments (dev, preview, production)
+- View file storage usage
+- Configure environment variables
+- Set up scheduled functions (cron jobs)
+
+## Environment Variables in Convex
+
+Some environment variables (like `TMDB_API_KEY`, `TWILIO_AUTH_TOKEN`) are used in Convex backend functions, not the client.
+
+Set these in your Convex dashboard:
+
+1. Go to your project in the Convex dashboard
+2. Navigate to Settings → Environment Variables
+3. Add your backend variables:
+   - `TMDB_API_KEY`
+   - `TWILIO_ACCOUNT_SID`
+   - `TWILIO_AUTH_TOKEN`
+   - `TWILIO_VERIFY_SERVICE_SID`
+   - `CONTACT_HASH_SECRET`
+   - `GEMINI_API_KEY` (optional)
+
+<Warning>
+Backend environment variables set in the Convex dashboard are separate from your local `.env` file. Make sure to set them in both places for local development.
+</Warning>
+
+## Troubleshooting
+
+**Schema validation errors?**
+- Check that all required fields are included when inserting documents
+- Verify types match the schema definition in `convex/schema.ts`
+- Restart `npx convex dev` to refresh schema deployment
+
+**Type errors after schema changes?**
+- Wait for `npx convex dev` to complete code generation
+- Restart your TypeScript language server in your editor
+- Check `convex/_generated/` for updated type definitions
+
+**Connection issues?**
+- Ensure `EXPO_PUBLIC_CONVEX_URL` is set correctly in `.env`
+- Verify `npx convex dev` is running
+- Check your internet connection
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="External Services" icon="link" href="/setup/external-services">
+    Set up TMDB, Twilio, and Gemini API integrations
+  </Card>
+  
+  <Card title="Database Schema" icon="table" href="/architecture/data-model">
+    Deep dive into the Convex schema and data model
+  </Card>
+</CardGroup>

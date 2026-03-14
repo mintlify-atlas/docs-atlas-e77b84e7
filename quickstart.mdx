@@ -1,80 +1,296 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get Plotlist running locally in minutes with this step-by-step guide
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
+Before you begin, ensure you have the following installed and configured:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Node.js" icon="node-js">
+    Node.js 18+ and npm installed on your system
+  </Card>
+  <Card title="Expo" icon="mobile">
+    An Expo-compatible simulator, device, or development environment
+  </Card>
+  <Card title="Convex Account" icon="database">
+    A Convex project for backend and real-time data
+  </Card>
+  <Card title="API Keys" icon="key">
+    TMDB, Twilio, and optionally Gemini credentials
+  </Card>
 </CardGroup>
 
+<Warning>
+You'll need active API keys from TMDB and Twilio for the app to function properly. Gemini is optional but required for recommendation features.
+</Warning>
+
+## Installation
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the Plotlist repository to your local machine:
+    
+    ```bash
+    git clone <repository-url>
+    cd plotlist
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    Install all required npm packages:
+    
+    <CodeGroup>
+    ```bash npm
+    npm install
+    ```
+    
+    ```bash yarn
+    yarn install
+    ```
+    
+    ```bash pnpm
+    pnpm install
+    ```
+    </CodeGroup>
+    
+    <Info>
+    This will install Expo, React Native, Convex client libraries, and all other dependencies listed in package.json.
+    </Info>
+  </Step>
+
+  <Step title="Configure environment variables">
+    Copy the example environment file and configure your credentials:
+    
+    ```bash
+    cp .env.example .env
+    ```
+    
+    Edit the `.env` file with your actual values:
+    
+    ```bash .env
+    # Required - Convex deployment URL
+    EXPO_PUBLIC_CONVEX_URL=https://your-project.convex.cloud
+    
+    # Required - TMDB API key for show metadata and catalog
+    TMDB_API_KEY=your_tmdb_api_key_here
+    
+    # Required - Twilio credentials for phone authentication
+    TWILIO_ACCOUNT_SID=your_twilio_account_sid
+    TWILIO_AUTH_TOKEN=your_twilio_auth_token
+    TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
+    
+    # Required - Secret for hashing phone numbers in contact sync
+    CONTACT_HASH_SECRET=your_secure_random_secret
+    
+    # Optional - Google Gemini API key for AI recommendations
+    GEMINI_API_KEY=your_gemini_api_key
+    
+    # Optional - App Review bypass flags for testing
+    ALLOW_APP_REVIEW_OTP_BYPASS=false
+    APP_REVIEW_TEST_PHONE=
+    APP_REVIEW_TEST_CODE=
+    ```
+    
+    <Tip>
+    Get your TMDB API key from [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) and Twilio credentials from [twilio.com/console](https://www.twilio.com/console).
+    </Tip>
+  </Step>
+
+  <Step title="Start Convex development server">
+    Launch the Convex development server to generate typed client APIs:
+    
+    ```bash
+    npx convex dev
+    ```
+    
+    <Note>
+    Keep this terminal window open. Convex dev will watch for schema changes and regenerate types automatically.
+    </Note>
+    
+    On first run, you may be prompted to:
+    - Log in to your Convex account
+    - Select or create a Convex project
+    - Configure your deployment
+    
+    The `convex/_generated` directory will be populated with typed client code that the app uses to communicate with your backend.
+  </Step>
+
+  <Step title="Run the app">
+    In a new terminal window, start the Expo development server:
+    
+    <CodeGroup>
+    ```bash Start (interactive)
+    npm start
+    ```
+    
+    ```bash iOS
+    npm run ios
+    ```
+    
+    ```bash Android
+    npm run android
+    ```
+    
+    ```bash Web
+    npm run web
+    ```
+    </CodeGroup>
+    
+    <Info>
+    The `npm start` command launches an interactive menu where you can choose your platform. Use the platform-specific commands to launch directly.
+    </Info>
+  </Step>
+
+  <Step title="Verify the installation">
+    Once the app is running, verify that everything works:
+    
+    - **Authentication**: Try signing in with a phone number (OTP will be sent via Twilio)
+    - **Search**: Search for a TV show (e.g., "Breaking Bad")
+    - **Tracking**: Add a show to your watchlist
+    - **Profile**: Check that your profile page loads
+    
+    If you encounter errors, check that:
+    - Convex dev is still running in the background
+    - All required environment variables are set correctly
+    - Your API keys are valid and have the necessary permissions
+  </Step>
+</Steps>
+
+## Development Workflow
+
+With Plotlist running, here's your typical development workflow:
+
+### Working with Convex
+
+```bash
+# Start Convex development mode (if not already running)
+npx convex dev
+
+# Regenerate Convex types after schema changes
+npm run convex:codegen
+```
+
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+The `convex/_generated` directory ships with a minimal placeholder so TypeScript can compile before Convex is configured locally. Running `npx convex dev` regenerates the full typed client.
 </Note>
+
+### Code Quality Checks
+
+<CodeGroup>
+```bash Type Checking
+npm run typecheck
+```
+
+```bash Linting
+npm run lint
+```
+
+```bash Testing
+npm run test
+```
+
+```bash All Checks
+npm run check
+```
+</CodeGroup>
+
+### Platform-Specific Builds
+
+Run the app on specific platforms:
+
+<CodeGroup>
+```bash iOS Simulator
+npm run ios
+```
+
+```bash Android Emulator
+npm run android
+```
+
+```bash Web Browser
+npm run web
+```
+</CodeGroup>
+
+## Repository Structure
+
+Understanding the codebase layout:
+
+```text
+app/          Expo Router screens and flows
+  (auth)/     Authentication screens
+  (tabs)/     Main tab navigation screens
+  show/       Show detail screens
+  profile/    User profile screens
+  ...
+
+components/   Reusable UI building blocks
+  ui/         Base UI components
+  show/       Show-specific components
+  feed/       Feed and social components
+  ...
+
+convex/       Backend: schema, queries, mutations, actions
+  schema.ts   Database table definitions
+  users.ts    User-related backend logic
+  shows.ts    Show catalog and TMDB integration
+  reviews.ts  Review and rating logic
+  ...
+
+lib/          Client helpers and utilities
+  auth.ts     Authentication helpers
+  format.ts   Formatting functions
+  cache.ts    Client-side caching
+  ...
+```
+
+## Troubleshooting
+
+<Warning>
+Some features degrade gracefully when a provider fails. For example, home rails or recommendation sections can fail independently without blocking the rest of the screen.
+</Warning>
+
+### Common Issues
+
+**Convex connection errors**
+- Ensure `EXPO_PUBLIC_CONVEX_URL` is set correctly in `.env`
+- Check that `npx convex dev` is running
+- Verify your Convex project is active
+
+**TMDB API errors**
+- Confirm your `TMDB_API_KEY` is valid
+- Check API rate limits on your TMDB account
+
+**Authentication not working**
+- Verify all Twilio credentials are correct
+- Ensure your Twilio Verify service is active
+- Check that your phone number is in a supported region
+
+**Recommendations not appearing**
+- Set `GEMINI_API_KEY` in your `.env` file
+- Recommendation features require Gemini to be configured
+
+## Next Steps
+
+Now that you have Plotlist running locally, explore these areas:
+
+<CardGroup cols={2}>
+  <Card title="Features" icon="star" href="/features">
+    Dive deep into tracking, social, discovery, and calendar features
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture/overview">
+    Learn about the data model, backend domains, and technical design
+  </Card>
+  <Card title="Authentication" icon="lock" href="/components/auth">
+    Understand how phone-based auth and Convex Auth work together
+  </Card>
+  <Card title="Backend Reference" icon="code" href="/backend/users">
+    Explore Convex queries, mutations, and actions
+  </Card>
+</CardGroup>
+
+<Tip>
+The app is TV-only. The catalog and recommendation flows are designed around shows and episodes, not movies.
+</Tip>

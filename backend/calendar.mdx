@@ -1,0 +1,238 @@
+---
+title: Release Calendar
+description: Episode release tracking and calendar sync
+---
+
+Track upcoming episode releases for shows you're watching.
+
+## Calendar Queries
+
+### getHomePreview
+
+Gets tonight's and upcoming releases for home screen.
+
+```typescript
+const preview = await ctx.runQuery(api.releaseCalendar.getHomePreview, {
+  today: "2024-03-15"
+});
+```
+
+<ParamField path="today" type="string" required>
+  Today's date in YYYY-MM-DD format
+</ParamField>
+
+Returns:
+- Tonight's releases (up to 3)
+- Upcoming releases (up to 4)
+- Provider filter options
+- Selected providers
+- Stale show IDs (need refresh)
+- Total counts
+
+### listForMe
+
+Gets release calendar with filtering and pagination.
+
+```typescript
+const calendar = await ctx.runQuery(api.releaseCalendar.listForMe, {
+  view: "upcoming",
+  today: "2024-03-15",
+  limit: 20,
+  selectedProvidersOverride: ["Netflix", "HBO Max"]
+});
+```
+
+<ParamField path="view" type="string" required>
+  View type: `"tonight"`, `"upcoming"`, `"premieres"`, `"returning"`, `"finales"`
+</ParamField>
+
+<ParamField path="today" type="string" required>
+  Current date in YYYY-MM-DD format
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={20}>
+  Items per page
+</ParamField>
+
+<ParamField path="cursor" type="string" optional>
+  Pagination cursor
+</ParamField>
+
+<ParamField path="selectedProvidersOverride" type="string[]" optional>
+  Provider filter override (uses user preference if not provided)
+</ParamField>
+
+### Views
+
+- **tonight**: Episodes airing today
+- **upcoming**: All future releases (next 180 days)
+- **premieres**: Series and season premieres
+- **returning**: Returning season premieres
+- **finales**: Season and series finales
+
+Returns:
+```typescript
+{
+  groups: [
+    {
+      date: "2024-03-15",
+      label: "Tonight",
+      items: [
+        {
+          showId: "...",
+          title: "The Last of Us",
+          posterUrl: "...",
+          seasonNumber: 1,
+          episodeNumber: 5,
+          episodeTitle: "Endure and Survive",
+          isPremiere: false,
+          isSeasonFinale: false,
+          providers: [
+            { name: "HBO Max", logoUrl: "..." }
+          ]
+        }
+      ]
+    }
+  ],
+  totalItems: 42,
+  staleShowIds: ["..."],
+  continueCursor: "...",
+  isDone: false
+}
+```
+
+## Provider Filtering
+
+### setProviderFilter
+
+Sets the user's provider preferences.
+
+```typescript
+await ctx.runMutation(api.releaseCalendar.setProviderFilter, {
+  selectedProviders: ["Netflix", "HBO Max", "Disney+"]
+});
+```
+
+<ParamField path="selectedProviders" type="string[]" required>
+  Array of provider names to filter by
+</ParamField>
+
+Available providers:
+- Netflix
+- HBO Max
+- Disney+
+- Hulu
+- Prime Video
+- Apple TV+
+- Peacock
+
+Empty array means show all providers.
+
+## Sync and Refresh
+
+### refreshForMe
+
+Triggers a refresh of release data for the user's tracked shows.
+
+```typescript
+const result = await ctx.runAction(api.releaseCalendar.refreshForMe, {});
+// Returns: { scheduledCount: 12 }
+```
+
+Schedules background jobs to:
+1. Fetch latest season/episode data from TMDB
+2. Update release events
+3. Mark shows as ready
+
+Shows are tracked if they're in "watchlist", "watching", or "completed" status.
+
+## How It Works
+
+### Tracked Shows
+
+Shows are automatically tracked for releases if they have a watch state of:
+- `"watchlist"`
+- `"watching"`
+- `"completed"`
+
+### Release Window
+
+Calendar shows episodes airing in the next 180 days.
+
+### Data Freshness
+
+Release data is cached per show with:
+- TTL: 12 hours
+- Auto-refresh when stale
+- Background sync jobs
+
+### Sync States
+
+- `idle`: Not yet synced
+- `scheduled`: Queued for sync
+- `running`: Currently syncing
+- `ready`: Data is fresh
+- `failed`: Sync error (with error message)
+
+### Episode Flags
+
+Episodes are marked with flags:
+- `isPremiere`: Series premiere (S01E01)
+- `isReturningSeason`: First episode of a returning season
+- `isSeasonFinale`: Last episode of a season
+- `isSeriesFinale`: Last episode of the series (if status is "Ended")
+
+### Provider Detection
+
+Streaming providers are detected from:
+1. TMDB watch providers API
+2. Scraped from TMDB watch page for deep links
+
+Providers are matched to major services:
+- Netflix (ID: 8)
+- Prime Video (ID: 9)
+- Hulu (ID: 15)
+- Disney+ (ID: 337)
+- Apple TV+ (ID: 350)
+- Peacock (IDs: 386, 387)
+- Max (ID: 1899)
+
+### Sync Performance
+
+Refresh jobs:
+- Process 6 shows per batch
+- Respect TMDB rate limits
+- Skip shows with fresh data
+- Run asynchronously via scheduler
+
+Stale shows are automatically refreshed:
+- When viewed by users
+- Via scheduled background jobs
+- When explicitly requested
+
+## Internal Functions
+
+### scheduleStaleTrackedShowRefresh
+
+Schedules refresh for shows with stale data (internal).
+
+```typescript
+const result = await ctx.runAction(
+  internal.releaseCalendar.scheduleStaleTrackedShowRefresh,
+  {}
+);
+```
+
+Finds up to 30 stale shows across all users and schedules refresh.
+
+### refreshTrackedShowsBatch
+
+Processes a batch of show refreshes (internal).
+
+```typescript
+await ctx.runAction(internal.releaseCalendar.refreshTrackedShowsBatch, {
+  showIds: [showId1, showId2, ...]
+});
+```
+
+Fetches episode data from TMDB and updates release events.

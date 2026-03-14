@@ -1,0 +1,213 @@
+---
+title: Embeddings Tables
+description: Vector embeddings for show recommendations and user taste profiles
+---
+
+## Overview
+
+Embeddings tables store vector representations of shows and user preferences to power AI-driven recommendations and personalized discovery.
+
+---
+
+## showEmbeddings Table
+
+Vector embeddings for TV shows used in similarity search and recommendations.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `showId` | `Id<"shows">` | Reference to the show |
+| `externalSource` | `string` | Source system (e.g., "tmdb") |
+| `externalId` | `string` | External ID |
+| `embeddingVersion` | `string` | Version identifier for embedding model |
+| `model` | `string` | Model name used to generate embeddings |
+| `dimensions` | `number` | Vector dimensionality (typically 1536) |
+| `inputText` | `string` | Text used to generate embeddings |
+| `inputHash` | `string` | Hash of input for change detection |
+| `similarityEmbedding` | `float64[]` | Vector for similarity search |
+| `retrievalEmbedding` | `float64[]` | Vector for retrieval search |
+| `updatedAt` | `number` | Last update timestamp |
+
+### Indexes
+
+**Standard Indexes:**
+- `by_showId` - Lookup embedding by show: `[showId]`
+- `by_external` - Lookup by external reference: `[externalSource, externalId]`
+- `by_version_updatedAt` - Find embeddings by version: `[embeddingVersion, updatedAt]`
+
+**Vector Indexes:**
+- `by_similarity_embedding`
+  - **Vector field**: `similarityEmbedding`
+  - **Dimensions**: 1536
+  - **Filter fields**: `embeddingVersion`
+  - Used for finding similar shows
+
+- `by_retrieval_embedding`
+  - **Vector field**: `retrievalEmbedding`
+  - **Dimensions**: 1536
+  - **Filter fields**: `embeddingVersion`
+  - Used for query-based retrieval
+
+---
+
+## showEmbeddingJobs Table
+
+Batch jobs for generating show embeddings.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `kind` | `"show_catalog"` | Job type (currently only catalog jobs) |
+| `status` | `"queued" \| "running" \| "completed" \| "failed"` | Job status |
+| `embeddingVersion` | `string` | Target embedding version |
+| `model` | `string` | Embedding model to use |
+| `dimensions` | `number` | Vector dimensions |
+| `batchSize` | `number` | Shows per batch |
+| `nextCursor` | `string?` | Pagination cursor |
+| `processedCount` | `number` | Shows processed |
+| `embeddedCount` | `number` | Shows successfully embedded |
+| `skippedCount` | `number` | Shows skipped |
+| `totalCount` | `number?` | Total shows to process |
+| `startedAt` | `number?` | Job start timestamp |
+| `completedAt` | `number?` | Job completion timestamp |
+| `failedAt` | `number?` | Job failure timestamp |
+| `error` | `string?` | Error message if failed |
+| `createdAt` | `number` | Job creation timestamp |
+| `updatedAt` | `number` | Last update timestamp |
+
+### Indexes
+
+- `by_createdAt` - Jobs chronologically: `[createdAt]`
+- `by_status_createdAt` - Filter by status: `[status, createdAt]`
+
+---
+
+## userTasteProfiles Table
+
+Vector representation of user taste based on their viewing history and preferences.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User this profile belongs to |
+| `embeddingVersion` | `string` | Embedding model version |
+| `signalFingerprint` | `string` | Hash of input signals for staleness detection |
+| `favoriteShowIds` | `Id<"shows">[]` | User's favorite shows |
+| `favoriteThemes` | `string[]` | Preferred themes/genres |
+| `positiveShowIds` | `Id<"shows">[]` | Shows with positive signals |
+| `negativeShowIds` | `Id<"shows">[]` | Shows with negative signals |
+| `similarityEmbedding` | `float64[]` | User taste vector |
+| `updatedAt` | `number` | Last update timestamp |
+| `createdAt` | `number` | Profile creation timestamp |
+
+### Indexes
+
+**Standard Indexes:**
+- `by_userId` - Lookup user's profile: `[userId]`
+- `by_updatedAt` - Profiles by freshness: `[updatedAt]`
+
+**Vector Index:**
+- `by_similarity_embedding`
+  - **Vector field**: `similarityEmbedding`
+  - **Dimensions**: 1536
+  - **Filter fields**: `embeddingVersion`
+  - Find users with similar taste
+
+---
+
+## userTasteCaches Table
+
+Cached recommendation results for users.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User this cache belongs to |
+| `themeKey` | `string` | Theme/category key |
+| `embeddingVersion` | `string` | Embedding version used |
+| `signalFingerprint` | `string` | Hash of input signals |
+| `recommendations` | `object[]` | Array of recommended shows |
+| `positiveShowIds` | `Id<"shows">[]` | Positive signal shows |
+| `negativeShowIds` | `Id<"shows">[]` | Negative signal shows |
+| `expiresAt` | `number` | Cache expiration timestamp |
+| `createdAt` | `number` | Cache creation timestamp |
+| `updatedAt` | `number` | Last update timestamp |
+
+### Recommendation Object Structure
+
+```typescript
+{
+  showId: Id<"shows">,
+  title: string,
+  year?: number,
+  posterUrl?: string,
+  overview?: string,
+  reason: string,        // Why this was recommended
+  score: number,         // Recommendation score
+}
+```
+
+### Indexes
+
+- `by_user_theme` - Get cached recs for theme: `[userId, themeKey]`
+- `by_user_updatedAt` - User's caches by freshness: `[userId, updatedAt]`
+
+---
+
+## userTastePreferences Table
+
+Explicit user preferences for taste profile generation.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User who owns these preferences |
+| `favoriteShowIds` | `Id<"shows">[]` | Manually selected favorite shows |
+| `favoriteThemes` | `string[]` | Manually selected favorite themes |
+| `createdAt` | `number` | Preferences creation timestamp |
+| `updatedAt` | `number` | Last update timestamp |
+
+### Indexes
+
+- `by_userId` - Lookup user preferences: `[userId]`
+
+## Embedding Configuration
+
+### Vector Dimensions
+
+All vector indexes use **1536 dimensions**, matching OpenAI's text-embedding-3-small model.
+
+### Embedding Types
+
+1. **Similarity Embeddings** - Used for finding similar content
+2. **Retrieval Embeddings** - Used for query-based search
+
+### Version Management
+
+The `embeddingVersion` field enables:
+- Running multiple embedding models in parallel
+- A/B testing different approaches
+- Gradual migration to new models
+- Filtering vector queries by version
+
+## Usage Patterns
+
+### Show Recommendations
+
+1. Check `userTasteCaches` for fresh results
+2. If stale, query `userTasteProfiles` for user vector
+3. Use vector search on `showEmbeddings` to find similar shows
+4. Cache results in `userTasteCaches`
+
+### Similar Shows
+
+Query `showEmbeddings.by_similarity_embedding` with a show's vector to find similar content.
+
+### User Matching
+
+Query `userTasteProfiles.by_similarity_embedding` to find users with similar taste for friend suggestions.

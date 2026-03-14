@@ -1,97 +1,135 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Plotlist Documentation"
+description: "Build and track your TV watching journey with friends"
 ---
 
-## Setting up
+<div style={{
+  background: 'linear-gradient(135deg, #0B121B 0%, #1a1a1a 100%)',
+  padding: '4rem 2rem',
+  borderRadius: '20px',
+  marginBottom: '2rem'
+}}>
+  <h1 style={{
+    fontSize: '3rem',
+    fontWeight: '700',
+    color: '#E6E6E6',
+    marginBottom: '1rem',
+    textAlign: 'center'
+  }}>
+    Welcome to Plotlist
+  </h1>
+  <p style={{
+    fontSize: '1.25rem',
+    color: '#c3c3c3',
+    textAlign: 'center',
+    maxWidth: '800px',
+    margin: '0 auto'
+  }}>
+    A TV-first social tracking and discovery app built with Expo, React Native, and Convex. Track shows, discover content, and connect with friends over shared viewing experiences.
+  </p>
+</div>
 
-Get your documentation site up and running in minutes.
+## What is Plotlist?
 
-<Card
-  title="Start here"
+Plotlist is a social companion app for television that combines personal tracking, social discovery, and release planning. Users can track what they're watching, log episodes, write reviews, build lists, follow friends, and get personalized recommendations based on their taste.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get Plotlist running locally in minutes
+  </Card>
+  <Card title="Core Features" icon="star" href="/features/tracking">
+    Explore tracking, social, discovery, and calendar features
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture/overview">
+    Learn about the Expo + Convex backend architecture
+  </Card>
+  <Card title="Backend Reference" icon="database" href="/backend/users">
+    Dive into Convex functions and schema definitions
+  </Card>
+</CardGroup>
+
+## Key Features
+
+<AccordionGroup>
+  <Accordion title="Track & Log" icon="list-check">
+    Track TV shows across **watchlist**, **watching**, **completed**, and **dropped** states. Log individual episodes with notes, rate entire shows or specific episodes, and maintain episode-level progress tracking.
+  </Accordion>
+  
+  <Accordion title="Social Discovery" icon="users">
+    Follow friends, browse public profiles, discover people through contact sync, and see what others are watching through a personalized social feed. Like, comment on, and share reviews and lists.
+  </Accordion>
+  
+  <Accordion title="AI-Powered Recommendations" icon="sparkles">
+    Get personalized show recommendations powered by Gemini embeddings. Discover similar shows, see taste-match social proof, and explore themed recommendation rails based on your viewing history.
+  </Accordion>
+  
+  <Accordion title="Release Calendar" icon="calendar">
+    Never miss an episode with a release calendar built from your tracked shows. View upcoming episodes, premieres, returning seasons, and finales — filtered by streaming provider.
+  </Accordion>
+</AccordionGroup>
+
+## Technology Stack
+
+Plotlist is built on modern mobile and backend technologies:
+
+<CardGroup cols={3}>
+  <Card title="Expo & React Native" icon="mobile">
+    Cross-platform mobile app with native performance
+  </Card>
+  <Card title="Convex Backend" icon="server">
+    Real-time database, queries, mutations, and cron jobs
+  </Card>
+  <Card title="TMDB Integration" icon="film">
+    Comprehensive TV show metadata and release data
+  </Card>
+  <Card title="Gemini Embeddings" icon="brain">
+    AI-powered recommendations and semantic search
+  </Card>
+  <Card title="Convex Auth" icon="shield-check">
+    Phone-based authentication with Twilio OTP
+  </Card>
+  <Card title="NativeWind" icon="palette">
+    Tailwind CSS styling for React Native
+  </Card>
+</CardGroup>
+
+## Perfect For
+
+<CardGroup cols={2}>
+  <Card title="TV Enthusiasts" icon="tv">
+    Track your viewing habits and organize your watchlist with precision
+  </Card>
+  <Card title="Social Viewers" icon="user-group">
+    Discover what friends are watching and share your thoughts
+  </Card>
+  <Card title="Developers" icon="code">
+    Learn from a production-ready Expo + Convex application
+  </Card>
+  <Card title="Mobile Engineers" icon="mobile-screen">
+    Explore React Native architecture and best practices
+  </Card>
+</CardGroup>
+
+## Get Started
+
+<Steps>
+  <Step title="Clone and Install">
+    Clone the repository and install dependencies with npm
+  </Step>
+  
+  <Step title="Configure Environment">
+    Set up Convex, TMDB, Twilio, and Gemini API credentials
+  </Step>
+  
+  <Step title="Run the App">
+    Start the Convex backend and launch the Expo app
+  </Step>
+</Steps>
+
+<Card 
+  title="Ready to dive in?"
   icon="rocket"
   href="/quickstart"
-  horizontal
 >
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
-  </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
-  </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
-  </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
-  </Card>
-</Columns>
-
-## Create beautiful pages
-
-Everything you need to create world-class documentation.
-
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
+  Follow the quickstart guide to get Plotlist running locally
 </Card>

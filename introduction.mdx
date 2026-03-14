@@ -1,0 +1,113 @@
+---
+title: Introduction
+description: Welcome to Plotlist - a TV-first tracking and discovery app for television enthusiasts
+---
+
+## What is Plotlist?
+
+Plotlist is a **TV-first tracking and discovery app** built with Expo, React Native, and Convex. It is designed as a social companion for television, enabling users to track what they're watching, discover new shows, connect with friends, and get personalized recommendations based on actual taste signals.
+
+Whether you're a casual viewer keeping track of your favorite shows or an avid TV enthusiast building curated lists and writing reviews, Plotlist provides a comprehensive platform for your television watching experience.
+
+## Key Capabilities
+
+<CardGroup cols={2}>
+  <Card title="Tracking" icon="list-check">
+    Track shows across watchlist, watching, completed, and dropped states. Log watched episodes and full-show watches with optional notes.
+  </Card>
+  <Card title="Social" icon="users">
+    Follow friends, browse public profiles, and discover people you may know through privacy-preserving contact sync.
+  </Card>
+  <Card title="Discovery" icon="compass">
+    Get AI-assisted recommendations, similar-show suggestions, and taste-match social proof based on your viewing patterns.
+  </Card>
+  <Card title="Calendar" icon="calendar">
+    Browse upcoming episodes, premieres, returns, and finales in a personalized release calendar.
+  </Card>
+</CardGroup>
+
+## Core Features
+
+### Personal Tracking
+- Track shows across **watchlist**, **watching**, **completed**, and **dropped** states
+- Log watched episodes and full-show watches with optional notes
+- Rate and review shows or individual episodes
+- Episode-level progress tracking with season guides
+- Curate ranked public or private lists of shows
+
+### Social Discovery
+- Follow other users and browse their public profiles, lists, and reviews
+- Personalized home feed for reviews and watch logs from followed users
+- Discover people you may know through contact sync
+- Like, comment on, and report user-generated content
+- Similar-taste users derived from shared viewing patterns
+
+### Intelligent Recommendations
+- AI-assisted recommendations powered by Gemini embeddings
+- Similar-show suggestions based on taste signals
+- Taste-based recommendation rails generated from user preferences
+- Semantic search with freeform prompts like "comfort comedy" or "slow-burn sci-fi"
+- Taste-social-proof UI that explains why a show fits your preferences
+
+### Release Planning
+- Release calendar built from your tracked shows
+- Views for upcoming episodes, tonight, premieres, returning seasons, and finales
+- Provider filtering for calendar results
+- "Up next" rail based on episode progress
+
+## Technology Stack
+
+<Note>
+Plotlist is built with modern, production-ready technologies designed for real-time social experiences.
+</Note>
+
+### Client
+- **Expo + React Native** - Cross-platform mobile and web support
+- **Expo Router** - File-based routing and navigation
+- **NativeWind** - Tailwind CSS for React Native
+- **React Native Reanimated & Gesture Handler** - Smooth animations and interactions
+- **FlashList** - High-performance lists for large datasets
+
+### Backend
+- **Convex** - Real-time database with built-in queries, mutations, actions, and cron jobs
+- **Convex Auth** - Authentication and session management
+- **TMDB** - External show metadata and catalog source
+- **Twilio Verify** - Phone OTP delivery for authentication
+- **Gemini** - Embeddings for personalized recommendations and semantic search
+
+## Who is Plotlist For?
+
+<CardGroup cols={2}>
+  <Card title="TV Enthusiasts" icon="tv">
+    Perfect for viewers who want to track their shows, discover new content, and connect with others who share their taste in television.
+  </Card>
+  <Card title="Developers" icon="code">
+    An excellent reference implementation for building social tracking apps with Expo, React Native, and Convex.
+  </Card>
+</CardGroup>
+
+## Data Model Overview
+
+Plotlist's backend is organized into core domains:
+
+- **users** - Profiles, onboarding, visibility, export, and deletion
+- **shows** - TMDB ingestion, catalog search, details caching, provider links
+- **watchStates, watchLogs, episodeProgress** - Tracking and completion state
+- **reviews, likes, comments** - Social content and engagement
+- **lists, listItems** - User-curated collections
+- **feed, follows, contacts** - Social graph, activity, and contact discovery
+- **releaseCalendar** - Cached future episode data and calendar views
+- **reports** - Moderation workflow for user-generated content
+- **embeddings** - Taste profiles, recommendation rails, and semantic search
+
+<Info>
+Plotlist is TV-only. The catalog and recommendation flows are designed around shows and episodes, not movies.
+</Info>
+
+## Getting Started
+
+Ready to run Plotlist locally or explore the codebase? Check out the [Quickstart guide](/quickstart) for step-by-step instructions on setting up your development environment.
+
+## License
+
+Plotlist is licensed under **PolyForm-Noncommercial-1.0.0**. Non-commercial use is allowed under the terms specified in the LICENSE file.

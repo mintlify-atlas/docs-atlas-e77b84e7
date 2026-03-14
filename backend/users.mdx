@@ -1,0 +1,181 @@
+---
+title: Users
+description: User profile management and account functions
+---
+
+User profile creation, onboarding, and account management functions.
+
+## Profile Management
+
+### ensureProfile
+
+Ensures a user profile exists and updates basic information.
+
+```typescript
+await ctx.runMutation(api.users.ensureProfile, {
+  username: "johndoe",
+  displayName: "John Doe"
+});
+```
+
+<ParamField path="username" type="string" optional>
+  Username (alphanumeric and underscores only, auto-sanitized)
+</ParamField>
+
+<ParamField path="displayName" type="string" optional>
+  Display name for the user
+</ParamField>
+
+### updateProfile
+
+Updates user profile information including avatar, bio, favorites, and privacy settings.
+
+```typescript
+await ctx.runMutation(api.users.updateProfile, {
+  displayName: "John Doe",
+  bio: "Love sci-fi and mystery shows",
+  username: "johndoe",
+  avatarStorageId: avatarId,
+  favoriteShowIds: [showId1, showId2],
+  favoriteGenres: ["Sci-Fi & Fantasy", "Mystery"],
+  profileVisibility: {
+    favorites: "everyone",
+    currentlyWatching: "followers",
+    watchlist: "mutual_followers"
+  }
+});
+```
+
+<ParamField path="displayName" type="string" optional>
+  Display name
+</ParamField>
+
+<ParamField path="bio" type="string" optional>
+  User bio (max 2000 characters)
+</ParamField>
+
+<ParamField path="username" type="string" optional>
+  Username (must be unique)
+</ParamField>
+
+<ParamField path="avatarStorageId" type="Id<_storage>" optional>
+  Storage ID for profile avatar
+</ParamField>
+
+<ParamField path="favoriteShowIds" type="Id<shows>[]" optional>
+  Array of favorite show IDs (max 4)
+</ParamField>
+
+<ParamField path="favoriteGenres" type="string[]" optional>
+  Array of favorite genres (max 5)
+</ParamField>
+
+<ParamField path="profileVisibility" type="object" optional>
+  Privacy settings for profile sections
+</ParamField>
+
+## Onboarding
+
+### setOnboardingStep
+
+Updates the user's onboarding progress.
+
+```typescript
+await ctx.runMutation(api.users.setOnboardingStep, {
+  step: "follow" // "profile" | "follow" | "shows" | "complete"
+});
+```
+
+<ParamField path="step" type="OnboardingStep" required>
+  Current onboarding step: `"profile"`, `"follow"`, `"shows"`, or `"complete"`
+</ParamField>
+
+## Queries
+
+### me
+
+Returns the current authenticated user's profile.
+
+```typescript
+const user = await ctx.runQuery(api.users.me, {});
+```
+
+### profile
+
+Fetches a user's public profile with stats, favorites, and recent activity.
+
+```typescript
+const profile = await ctx.runQuery(api.users.profile, {
+  userId: userId
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID to fetch
+</ParamField>
+
+Returns profile data including:
+- User information
+- Follow counts, review counts, show counts
+- Favorite shows and genres (if visible)
+- Currently watching and watchlist previews (if visible)
+- Top rated shows
+- Recent reviews
+- Relationship to viewer (following status, mutual followers)
+
+### search
+
+Searches for users by username or display name.
+
+```typescript
+const users = await ctx.runQuery(api.users.search, {
+  text: "john",
+  limit: 10
+});
+```
+
+<ParamField path="text" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={12}>
+  Max results (max 30)
+</ParamField>
+
+### suggested
+
+Returns suggested users to follow based on contacts, activity, and mutual connections.
+
+```typescript
+const suggestions = await ctx.runQuery(api.users.suggested, {
+  limit: 6
+});
+```
+
+<ParamField path="limit" type="number" optional default={6}>
+  Max suggestions (max 20)
+</ParamField>
+
+## Data Export and Deletion
+
+### exportData
+
+Exports all user data including follows, reviews, logs, lists, likes, comments, and contacts.
+
+```typescript
+const exportData = await ctx.runQuery(api.users.exportData, {});
+```
+
+Returns up to 1,000 items per category with truncation flags.
+
+### deleteAccount
+
+Permanently deletes the user account and all associated data.
+
+```typescript
+await ctx.runMutation(api.users.deleteAccount, {});
+```
+
+<Warning>
+  This action is irreversible and deletes all user data including reviews, watch states, lists, follows, and storage files.
+</Warning>

@@ -1,0 +1,132 @@
+---
+title: Tracking Tables
+description: User watch states, logs, episode progress, and reviews
+---
+
+## Overview
+
+Tracking tables store user interactions with shows including watch status, detailed logs, episode-level progress, and reviews.
+
+## Status Enum
+
+The `Status` type is used across tracking tables:
+
+```typescript
+const Status = v.union(
+  v.literal("watchlist"),
+  v.literal("watching"),
+  v.literal("completed"),
+  v.literal("dropped"),
+);
+```
+
+## watchStates Table
+
+Tracks the current watch status of shows for each user.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User who owns this watch state |
+| `showId` | `Id<"shows">` | Show being tracked |
+| `status` | `Status` | Current watch status |
+| `updatedAt` | `number` | Last status change timestamp |
+
+### Indexes
+
+- `by_user_updatedAt` - Get user's shows sorted by recent activity: `[userId, updatedAt]`
+- `by_user_show` - Check specific user-show combination: `[userId, showId]`
+
+---
+
+## watchLogs Table
+
+Records individual watch events (e.g., "watched episode X").
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User who logged the watch |
+| `showId` | `Id<"shows">` | Show that was watched |
+| `watchedAt` | `number` | Timestamp of watch event |
+| `note` | `string?` | Optional user note |
+| `seasonNumber` | `number?` | Season number (if specific episode) |
+| `episodeNumber` | `number?` | Episode number (if specific episode) |
+| `episodeTitle` | `string?` | Episode title |
+
+### Indexes
+
+- `by_user_watchedAt` - User's watch history chronologically: `[userId, watchedAt]`
+- `by_show_watchedAt` - All watches for a show: `[showId, watchedAt]`
+- `by_watchedAt` - Global activity feed: `[watchedAt]`
+
+---
+
+## episodeProgress Table
+
+Tracks which specific episodes a user has watched.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User who watched the episode |
+| `showId` | `Id<"shows">` | Show containing the episode |
+| `seasonNumber` | `number` | Season number |
+| `episodeNumber` | `number` | Episode number within season |
+| `watchedAt` | `number` | When episode was marked watched |
+
+### Indexes
+
+- `by_user_show` - All episodes watched for a show: `[userId, showId]`
+- `by_user_watchedAt` - User's episode history: `[userId, watchedAt]`
+- `by_user_show_season_episode` - Check specific episode: `[userId, showId, seasonNumber, episodeNumber]`
+
+---
+
+## reviews Table
+
+User reviews and ratings for shows or specific episodes.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `authorId` | `Id<"users">` | User who wrote the review |
+| `showId` | `Id<"shows">` | Show being reviewed |
+| `rating` | `number` | Numeric rating |
+| `reviewText` | `string?` | Optional review text |
+| `spoiler` | `boolean` | Whether review contains spoilers |
+| `seasonNumber` | `number?` | Season number (for episode reviews) |
+| `episodeNumber` | `number?` | Episode number (for episode reviews) |
+| `episodeTitle` | `string?` | Episode title |
+| `createdAt` | `number` | Review creation timestamp |
+| `updatedAt` | `number?` | Last edit timestamp |
+
+### Indexes
+
+- `by_show_createdAt` - All reviews for a show: `[showId, createdAt]`
+- `by_author_createdAt` - User's review history: `[authorId, createdAt]`
+- `by_author_show` - Check if user reviewed show: `[authorId, showId]`
+- `by_createdAt` - Global review feed: `[createdAt]`
+- `by_show_episode` - Reviews for specific episode: `[showId, seasonNumber, episodeNumber]`
+
+## Usage Patterns
+
+### Checking Watch Status
+
+Query `watchStates` with `by_user_show` index to get current status.
+
+### Activity Feeds
+
+Use `by_watchedAt` or `by_createdAt` indexes for chronological feeds.
+
+### Episode Tracking
+
+Use `episodeProgress` to determine which episodes are watched and calculate show completion percentage.
+
+### Review Management
+
+Use `by_author_show` to check for existing reviews before allowing new ones.

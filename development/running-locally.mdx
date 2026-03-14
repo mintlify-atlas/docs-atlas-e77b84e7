@@ -1,0 +1,196 @@
+---
+title: Running Locally
+description: Set up and run Plotlist in your local development environment
+---
+
+This guide covers how to start the Convex backend, run the Expo app on different platforms, and work efficiently with hot reload and debugging.
+
+## Prerequisites
+
+Before running Plotlist locally, ensure you have:
+
+- Node.js and npm installed
+- An Expo-compatible simulator or device (iOS Simulator, Android Emulator, or physical device)
+- A Convex project set up
+- TMDB, Twilio, and Gemini credentials configured in `.env`
+
+See the [Environment Variables](/setup/environment) guide for full configuration details.
+
+## Starting Convex
+
+Convex must be running before you start the app. It provides the realtime database, auth, and backend functions.
+
+```bash
+npm run convex
+```
+
+This command:
+- Starts the Convex development server
+- Watches for changes in the `convex/` directory
+- Automatically regenerates TypeScript types in `convex/_generated`
+- Syncs schema changes and deploys functions
+
+<Note>
+Keep Convex running in a separate terminal while developing. The app won't work without it.
+</Note>
+
+## Running the App
+
+Once Convex is running, start the Expo development server:
+
+```bash
+npm start
+```
+
+This launches the Expo CLI with options to:
+- Press `i` to open iOS Simulator
+- Press `a` to open Android Emulator
+- Press `w` to open in web browser
+- Scan the QR code with the Expo Go app on a physical device
+
+### Platform-Specific Commands
+
+You can also launch directly on a specific platform:
+
+<CodeGroup>
+
+```bash iOS
+npm run ios
+```
+
+```bash Android
+npm run android
+```
+
+```bash Web
+npm run web
+```
+
+</CodeGroup>
+
+These commands use `expo run:ios`, `expo run:android`, and `expo start --web` respectively.
+
+## Development Workflow
+
+### Hot Reload and Fast Refresh
+
+Plotlist uses Expo's Fast Refresh, which preserves component state across edits:
+
+1. **Edit a component** - Save the file and changes appear instantly
+2. **State is preserved** - Form inputs, scroll position, and navigation stack stay intact
+3. **Errors are surfaced** - Syntax errors and runtime exceptions appear in the app and terminal
+
+<Warning>
+If Fast Refresh doesn't pick up a change, try:
+- Press `r` in the Expo terminal to reload manually
+- Press `Shift + r` for a full reload (clears state)
+</Warning>
+
+### Convex Code Generation
+
+When you modify Convex schema or functions, the types are regenerated automatically by `npm run convex`. If you need to manually trigger type generation:
+
+```bash
+npm run convex:codegen
+```
+
+This regenerates the `convex/_generated` directory without starting the dev server.
+
+## Debugging Tips
+
+### React DevTools
+
+Use the standalone React DevTools to inspect component trees:
+
+```bash
+npx react-devtools
+```
+
+Then reload your app to connect.
+
+### Console Logs
+
+- **App logs** appear in the terminal where you ran `npm start`
+- **Convex logs** appear in the terminal running `npm run convex`
+- Use `console.log`, `console.warn`, and `console.error` for quick debugging
+
+### Remote Debugging
+
+For iOS and Android:
+
+1. Shake the device or press `Cmd + D` (iOS) / `Cmd + M` (Android) in the simulator
+2. Select "Debug Remote JS" to open Chrome DevTools
+3. Use breakpoints, network inspection, and the console
+
+### Convex Dashboard
+
+View your data, logs, and function runs in the [Convex Dashboard](https://dashboard.convex.dev). You can:
+
+- Inspect database tables and documents
+- Run queries and mutations manually
+- View function logs and performance metrics
+- Monitor scheduled jobs and cron triggers
+
+## Common Issues and Solutions
+
+### Convex Types Not Found
+
+**Error:** `Cannot find module 'convex/_generated/api'`
+
+**Solution:** Run `npm run convex` to generate the types. The `_generated` directory must exist before the app can compile.
+
+### Metro Bundler Cache Issues
+
+**Error:** Unexpected behavior after updating dependencies or environment variables
+
+**Solution:** Clear the Metro cache:
+
+```bash
+npm start -- --clear
+```
+
+### iOS Simulator Not Opening
+
+**Error:** `xcrun: error: unable to find utility "simctl"`
+
+**Solution:** Install or update Xcode Command Line Tools:
+
+```bash
+xcode-select --install
+```
+
+### Android Emulator Not Detected
+
+**Error:** `No connected devices`
+
+**Solution:**
+1. Launch an emulator from Android Studio first
+2. Or use `adb devices` to verify your device is connected
+3. If needed, restart `adb` with `adb kill-server && adb start-server`
+
+### Environment Variables Not Loading
+
+**Error:** Features fail silently or show "missing API key" errors
+
+**Solution:**
+1. Ensure `.env` exists and has the correct variables
+2. Restart both Convex (`npm run convex`) and Expo (`npm start`)
+3. Use `console.log(process.env.EXPO_PUBLIC_CONVEX_URL)` to verify they loaded
+
+### Port Already in Use
+
+**Error:** `Port 19000 already in use`
+
+**Solution:** Kill the process using the port:
+
+```bash
+lsof -ti:19000 | xargs kill
+```
+
+Or let Expo choose a different port automatically.
+
+## Next Steps
+
+- [Run Tests](/development/testing) to verify your changes
+- [Review Available Scripts](/development/scripts) for all npm commands
+- [Learn the Architecture](/architecture/overview) to understand the codebase structure

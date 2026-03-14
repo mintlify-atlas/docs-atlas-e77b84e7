@@ -1,0 +1,210 @@
+---
+title: Social Tables
+description: Follows, feed items, likes, comments, lists, and moderation
+---
+
+## Overview
+
+Social tables enable the social features of Plotlist including following users, activity feeds, engagement (likes/comments), custom lists, contact sync, and content moderation.
+
+## TargetType Enum
+
+Used across social tables to reference different content types:
+
+```typescript
+const TargetType = v.union(
+  v.literal("review"),
+  v.literal("log"),
+  v.literal("list"),
+);
+```
+
+---
+
+## follows Table
+
+Manages follower/following relationships between users.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `followerId` | `Id<"users">` | User who is following |
+| `followeeId` | `Id<"users">` | User being followed |
+| `createdAt` | `number` | When follow relationship was created |
+
+### Indexes
+
+- `by_follower_createdAt` - Get who a user follows: `[followerId, createdAt]`
+- `by_followee_createdAt` - Get user's followers: `[followeeId, createdAt]`
+- `by_pair` - Check if specific follow exists: `[followerId, followeeId]`
+
+---
+
+## feedItems Table
+
+Aggregated activity feed showing reviews and logs from followed users.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ownerId` | `Id<"users">` | User whose feed this item appears in |
+| `actorId` | `Id<"users">` | User who performed the action |
+| `type` | `"review" \| "log"` | Type of activity |
+| `targetId` | `string` | ID of the review or log |
+| `showId` | `Id<"shows">` | Show the activity relates to |
+| `timestamp` | `number` | When the activity occurred |
+| `createdAt` | `number` | When feed item was created |
+
+### Indexes
+
+- `by_owner_timestamp` - User's feed in chronological order: `[ownerId, timestamp]`
+- `by_target` - Find feed items for specific content: `[type, targetId]`
+
+---
+
+## likes Table
+
+Tracks likes on reviews, logs, and lists.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `Id<"users">` | User who liked the content |
+| `targetType` | `TargetType` | Type of content being liked |
+| `targetId` | `string` | ID of the liked content |
+| `createdAt` | `number` | When like was created |
+
+### Indexes
+
+- `by_user_createdAt` - User's like history: `[userId, createdAt]`
+- `by_target_createdAt` - Likes for specific content: `[targetType, targetId, createdAt]`
+- `by_user_target` - Check if user liked content: `[userId, targetType, targetId]`
+
+---
+
+## comments Table
+
+Comments on reviews, logs, and lists.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `authorId` | `Id<"users">` | User who wrote the comment |
+| `targetType` | `TargetType` | Type of content being commented on |
+| `targetId` | `string` | ID of the content |
+| `text` | `string` | Comment text |
+| `createdAt` | `number` | When comment was created |
+
+### Indexes
+
+- `by_target_createdAt` - Comments for content: `[targetType, targetId, createdAt]`
+- `by_author_createdAt` - User's comment history: `[authorId, createdAt]`
+
+---
+
+## lists Table
+
+User-created lists of shows.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ownerId` | `Id<"users">` | User who created the list |
+| `title` | `string` | List title |
+| `description` | `string?` | Optional description |
+| `isPublic` | `boolean` | Whether list is publicly visible |
+| `coverStorageId` | `Id<"_storage">?` | Optional cover image |
+| `createdAt` | `number` | Creation timestamp |
+| `updatedAt` | `number` | Last modification timestamp |
+
+### Indexes
+
+- `by_owner_updatedAt` - User's lists by recent activity: `[ownerId, updatedAt]`
+
+---
+
+## listItems Table
+
+Shows contained within lists.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `listId` | `Id<"lists">` | Parent list |
+| `showId` | `Id<"shows">` | Show in the list |
+| `position` | `number` | Order position in list |
+| `addedAt` | `number` | When show was added |
+
+### Indexes
+
+- `by_list_position` - List items in order: `[listId, position]`
+- `by_list_show` - Check if show is in list: `[listId, showId]`
+
+---
+
+## contactSyncEntries Table
+
+Tracks synced contacts for friend discovery.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ownerId` | `Id<"users">` | User who synced this contact |
+| `sourceRecordId` | `string?` | ID in source system |
+| `displayName` | `string` | Contact's display name |
+| `contactHash` | `string` | Hashed contact identifier |
+| `matchedUserId` | `Id<"users">?` | Matched Plotlist user (if found) |
+| `invitedAt` | `number?` | When invitation was sent |
+| `createdAt` | `number` | Entry creation timestamp |
+| `updatedAt` | `number` | Last update timestamp |
+
+### Indexes
+
+- `by_owner_updatedAt` - User's contacts: `[ownerId, updatedAt]`
+- `by_owner_contactHash` - Prevent duplicate syncs: `[ownerId, contactHash]`
+- `by_matchedUserId` - Find who has this user as contact: `[matchedUserId]`
+
+---
+
+## reports Table
+
+Content moderation reports.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reporterId` | `Id<"users">` | User who filed the report |
+| `targetType` | `TargetType` | Type of content being reported |
+| `targetId` | `string` | ID of reported content |
+| `reason` | `string?` | Optional reason for report |
+| `createdAt` | `number` | When report was filed |
+| `status` | `"open" \| "resolved"` | Report status |
+| `resolvedAt` | `number?` | When report was resolved |
+| `resolvedBy` | `Id<"users">?` | Admin who resolved it |
+| `action` | `"dismiss" \| "delete"?` | Action taken |
+
+### Indexes
+
+- `by_reporter_createdAt` - Reports by user: `[reporterId, createdAt]`
+
+## Usage Patterns
+
+### Building Feeds
+
+Query `feedItems` with `by_owner_timestamp` to show chronological activity from followed users.
+
+### Engagement Counts
+
+Count documents in `likes` and `comments` filtered by `targetType` and `targetId`.
+
+### List Management
+
+Use `listItems.position` field to maintain custom ordering within lists.

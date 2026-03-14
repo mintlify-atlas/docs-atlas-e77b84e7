@@ -1,0 +1,335 @@
+---
+title: External Services
+description: Configure third-party API integrations for Plotlist
+---
+
+Plotlist integrates with several external services to provide rich functionality. This guide walks you through setting up each service and obtaining the necessary API keys.
+
+## TMDB API
+
+### Overview
+
+The Movie Database (TMDB) is the primary data source for all TV show metadata in Plotlist, including:
+
+- Show details (title, overview, poster, backdrop)
+- Episode information and season data
+- Cast and crew
+- Streaming provider availability
+- Release dates and air times
+- Trending and popular shows
+- Search functionality
+
+### Getting Your API Key
+
+<Steps>
+  <Step title="Create a TMDB account">
+    Sign up for a free account at [themoviedb.org](https://www.themoviedb.org/signup)
+  </Step>
+
+  <Step title="Request API access">
+    1. Go to your account Settings
+    2. Navigate to the **API** section in the left sidebar
+    3. Click "Request an API Key"
+    4. Select **Developer** option
+    5. Accept the terms of use
+  </Step>
+
+  <Step title="Fill in application details">
+    You'll need to provide:
+    - Application name: "Plotlist" (or your app name)
+    - Application URL: Your development URL or localhost
+    - Application summary: Brief description of your use case
+  </Step>
+
+  <Step title="Copy your API key">
+    Once approved (usually instant for free accounts), copy your **API Key (v3 auth)**.
+    
+    Add it to your `.env` file:
+    ```bash
+    TMDB_API_KEY=your_api_key_here
+    ```
+    
+    Also add it to your Convex dashboard environment variables.
+  </Step>
+</Steps>
+
+### Usage in Plotlist
+
+TMDB is used throughout the backend in several Convex actions:
+
+- **Search**: `convex/tmdb.ts` - Search for shows by title
+- **Details**: Fetch full show details including seasons and episodes
+- **Trending**: Get trending and popular show lists
+- **Providers**: Fetch streaming availability by region
+- **Release Calendar**: Sync upcoming episode air dates
+
+<Note>
+TMDB has rate limits on the free tier. Plotlist implements caching (`tmdbDetailsCache`, `tmdbSearchCache`) to minimize API calls and stay within limits.
+</Note>
+
+### TMDB Attribution
+
+Per TMDB's terms of service, you must display attribution when using their data. Plotlist includes attribution in:
+
+- About/Settings screens
+- Show detail pages (where applicable)
+
+Ensure you comply with [TMDB's API Terms of Use](https://www.themoviedb.org/documentation/api/terms-of-use).
+
+## Twilio Verify
+
+### Overview
+
+Twilio Verify powers the phone-based authentication in Plotlist:
+
+- Send SMS one-time passwords (OTP)
+- Verify phone numbers during sign-in
+- Phone number verification for account security
+
+### Getting Your Credentials
+
+<Steps>
+  <Step title="Create a Twilio account">
+    Sign up at [twilio.com/try-twilio](https://www.twilio.com/try-twilio). Twilio offers free trial credits.
+  </Step>
+
+  <Step title="Get Account SID and Auth Token">
+    From your [Twilio Console Dashboard](https://console.twilio.com/):
+    1. Find your **Account SID** and **Auth Token** in the Account Info section
+    2. Copy these values
+    
+    ```bash
+    TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    TWILIO_AUTH_TOKEN=your_auth_token_here
+    ```
+  </Step>
+
+  <Step title="Create a Verify Service">
+    1. Go to [Verify → Services](https://console.twilio.com/us1/develop/verify/services)
+    2. Click **Create new Service**
+    3. Give it a friendly name (e.g., "Plotlist Auth")
+    4. Configure settings:
+       - Code length: 6 digits (default)
+       - Code expiration: 5-10 minutes
+    5. Copy the **Service SID**
+    
+    ```bash
+    TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    ```
+  </Step>
+
+  <Step title="Add to environment">
+    Add all three values to:
+    - Your local `.env` file
+    - Your Convex dashboard environment variables
+  </Step>
+</Steps>
+
+### Testing Phone Verification
+
+During development, you can use Twilio's test credentials or enable App Review bypass:
+
+<CodeGroup>
+```bash Development - Real SMS
+# Uses actual SMS delivery (consumes trial credits)
+TWILIO_ACCOUNT_SID=your_real_sid
+TWILIO_AUTH_TOKEN=your_real_token
+TWILIO_VERIFY_SERVICE_SID=your_real_service_sid
+ALLOW_APP_REVIEW_OTP_BYPASS=false
+```
+
+```bash Development - Bypass Mode
+# For testing without SMS costs
+ALLOW_APP_REVIEW_OTP_BYPASS=true
+APP_REVIEW_TEST_PHONE=+15555551234
+APP_REVIEW_TEST_CODE=123456
+```
+</CodeGroup>
+
+<Warning>
+**Security Notice:** Never enable `ALLOW_APP_REVIEW_OTP_BYPASS` in production. This is only for development and App Store review submissions.
+</Warning>
+
+### Twilio Pricing
+
+- **Free Trial**: $15 credit for testing
+- **Verify Pricing**: ~$0.05 per verification (varies by country)
+- Monitor usage in the [Twilio Console](https://console.twilio.com/)
+
+For production, consider implementing rate limiting to prevent abuse and unexpected costs.
+
+## Google Gemini API
+
+### Overview
+
+Google's Gemini API provides embeddings for AI-powered features in Plotlist:
+
+- **Personalized Recommendations**: Taste-based show suggestions
+- **Semantic Search**: Natural language queries ("comfort comedy", "slow-burn sci-fi")
+- **Similar Shows**: Find shows similar to ones you've watched
+- **User Taste Matching**: Find users with similar viewing preferences
+
+### Getting Your API Key
+
+<Steps>
+  <Step title="Access Google AI Studio">
+    Go to [aistudio.google.com](https://aistudio.google.com) and sign in with your Google account.
+  </Step>
+
+  <Step title="Create an API key">
+    1. Click **Get API key** in the top navigation
+    2. Select an existing Google Cloud project or create a new one
+    3. Click **Create API key**
+    4. Copy the generated key
+  </Step>
+
+  <Step title="Enable the Gemini API">
+    If not already enabled:
+    1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+    2. Navigate to **APIs & Services → Library**
+    3. Search for "Generative Language API"
+    4. Click **Enable**
+  </Step>
+
+  <Step title="Add to environment">
+    ```bash
+    GEMINI_API_KEY=your_gemini_api_key_here
+    ```
+    
+    Add to both your local `.env` and Convex dashboard.
+  </Step>
+</Steps>
+
+### Model Configuration
+
+Plotlist uses the **Gemini 1.5 text-embedding-004** model for generating embeddings:
+
+- **Dimensions**: 1536 (compatible with vector search)
+- **Task Types**: 
+  - `RETRIEVAL_DOCUMENT`: For show catalog embeddings
+  - `SEMANTIC_SIMILARITY`: For user taste profiles
+
+The embedding configuration is defined in `convex/embeddings/` functions.
+
+### Usage in Plotlist
+
+Embeddings power several features:
+
+| Feature | Implementation | Table |
+|---------|----------------|-------|
+| Show Recommendations | Vector similarity search | `showEmbeddings` |
+| User Taste Profiles | Weighted average of favorite shows | `userTasteProfiles` |
+| Semantic Search | Natural language → vector search | `showEmbeddings` |
+| Similar Shows | K-nearest neighbors | `showEmbeddings` |
+| Taste Matching | User profile similarity | `userTasteProfiles` |
+
+<Note>
+**Optional but Recommended:** While Gemini is optional, enabling it significantly enhances the discovery experience. Without it, users will only see basic trending/popular recommendations.
+</Note>
+
+### Gemini Pricing
+
+- **Free Tier**: 1,500 requests per day
+- **Paid Tier**: $0.00025 per 1,000 characters (very affordable for embeddings)
+- Monitor usage in [Google Cloud Console](https://console.cloud.google.com/)
+
+Embedding generation is batched and cached in the `showEmbeddings` table to minimize API calls.
+
+### Background Jobs
+
+Plotlist uses scheduled Convex actions to generate embeddings in the background:
+
+- **`showEmbeddingJobs`**: Batch process show catalog for embeddings
+- Embeddings are versioned (`embeddingVersion` field) for migrations
+- Regeneration only happens when shows change or version updates
+
+See `convex/embeddings/jobs.ts` for implementation details.
+
+## Service Integration Summary
+
+<CardGroup cols={3}>
+  <Card title="TMDB" icon="film">
+    **Required**
+    
+    TV show metadata, search, and details
+    
+    Free tier available
+  </Card>
+  
+  <Card title="Twilio" icon="mobile">
+    **Required**
+    
+    Phone OTP authentication
+    
+    $15 free trial credit
+  </Card>
+  
+  <Card title="Gemini" icon="sparkles">
+    **Optional**
+    
+    AI recommendations and semantic search
+    
+    1,500 free requests/day
+  </Card>
+</CardGroup>
+
+## Environment Variable Checklist
+
+Ensure all these are set in **both** your local `.env` and Convex dashboard:
+
+- [ ] `EXPO_PUBLIC_CONVEX_URL` (local `.env` only)
+- [ ] `TMDB_API_KEY`
+- [ ] `TWILIO_ACCOUNT_SID`
+- [ ] `TWILIO_AUTH_TOKEN`
+- [ ] `TWILIO_VERIFY_SERVICE_SID`
+- [ ] `CONTACT_HASH_SECRET`
+- [ ] `GEMINI_API_KEY` (optional)
+
+## Troubleshooting
+
+### TMDB Issues
+
+**401 Unauthorized errors?**
+- Verify your API key is correct and active
+- Check you're using the v3 API key (not v4 access token)
+
+**Rate limit errors?**
+- Implement exponential backoff
+- Check cache tables are working (`tmdbDetailsCache`, `tmdbSearchCache`)
+- Consider upgrading to paid tier for higher limits
+
+### Twilio Issues
+
+**Messages not sending?**
+- Verify all three Twilio variables are set correctly
+- Check trial account limitations (verified numbers only)
+- Review Twilio Console logs for delivery errors
+
+**"Unverified number" errors?**
+- Free trial accounts can only send to verified numbers
+- Add test numbers in Twilio Console → Verified Caller IDs
+- Or upgrade to paid account
+
+### Gemini Issues
+
+**Embedding generation failing?**
+- Verify API key has Generative Language API enabled
+- Check quota limits in Google Cloud Console
+- Review input text length (max 2048 tokens)
+
+**Slow recommendation generation?**
+- Embeddings are generated in background jobs
+- Check `showEmbeddingJobs` table for job status
+- Initial catalog embedding can take time for large catalogs
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Run the App" icon="rocket" href="/quickstart">
+    Start the Expo development server and test your setup
+  </Card>
+  
+  <Card title="Architecture Overview" icon="sitemap" href="/architecture/overview">
+    Learn how these services integrate in the app architecture
+  </Card>
+</CardGroup>

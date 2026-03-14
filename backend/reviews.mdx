@@ -1,0 +1,374 @@
+---
+title: Reviews
+description: Show and episode review management
+---
+
+Create and manage reviews for shows and episodes with ratings, text, and spoiler flags.
+
+## Mutations
+
+### create
+
+Creates a new review for a show or episode.
+
+```typescript
+const reviewId = await ctx.runMutation(api.reviews.create, {
+  showId: showId,
+  rating: 4.5,
+  reviewText: "An incredible journey through Westeros...",
+  spoiler: false
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="rating" type="number" required>
+  Rating from 0.5 to 5.0 (in 0.5 increments)
+</ParamField>
+
+<ParamField path="reviewText" type="string" optional>
+  Review text (max 5000 characters)
+</ParamField>
+
+<ParamField path="spoiler" type="boolean" required>
+  Whether the review contains spoilers
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" optional>
+  Season number for episode reviews
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" optional>
+  Episode number for episode reviews
+</ParamField>
+
+<ParamField path="episodeTitle" type="string" optional>
+  Episode title
+</ParamField>
+
+Users can only have one review per show (for show-level reviews) or one per episode. Creates feed items for show-level reviews only. Rate-limited to 10 reviews per hour.
+
+### rateEpisode
+
+Creates or updates an episode rating.
+
+```typescript
+const reviewId = await ctx.runMutation(api.reviews.rateEpisode, {
+  showId: showId,
+  seasonNumber: 3,
+  episodeNumber: 9,
+  episodeTitle: "The Rains of Castamere",
+  rating: 5.0,
+  reviewText: "One of the best episodes of television ever made.",
+  spoiler: true
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+<ParamField path="episodeTitle" type="string" optional>
+  Episode title
+</ParamField>
+
+<ParamField path="rating" type="number" required>
+  Rating from 0.5 to 5.0
+</ParamField>
+
+<ParamField path="reviewText" type="string" optional>
+  Review text (max 5000 characters)
+</ParamField>
+
+<ParamField path="spoiler" type="boolean" optional default={false}>
+  Spoiler flag
+</ParamField>
+
+Updates existing episode rating if one exists. Rate-limited to 30 ratings per minute.
+
+### edit
+
+Edits an existing review.
+
+```typescript
+await ctx.runMutation(api.reviews.edit, {
+  reviewId: reviewId,
+  rating: 5.0,
+  reviewText: "Updated thoughts...",
+  spoiler: false
+});
+```
+
+<ParamField path="reviewId" type="Id<reviews>" required>
+  Review ID to edit
+</ParamField>
+
+<ParamField path="rating" type="number" optional>
+  Updated rating
+</ParamField>
+
+<ParamField path="reviewText" type="string" optional>
+  Updated review text
+</ParamField>
+
+<ParamField path="spoiler" type="boolean" optional>
+  Updated spoiler flag
+</ParamField>
+
+Only the author can edit their review. Rate-limited to 10 edits per hour.
+
+### deleteReview
+
+Deletes a review.
+
+```typescript
+await ctx.runMutation(api.reviews.deleteReview, {
+  reviewId: reviewId
+});
+```
+
+<ParamField path="reviewId" type="Id<reviews>" required>
+  Review ID to delete
+</ParamField>
+
+Only the author can delete their review. Removes associated feed items.
+
+### removeEpisodeRating
+
+Removes an episode rating.
+
+```typescript
+await ctx.runMutation(api.reviews.removeEpisodeRating, {
+  showId: showId,
+  seasonNumber: 3,
+  episodeNumber: 9
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+## Queries
+
+### get
+
+Fetches a review by ID.
+
+```typescript
+const review = await ctx.runQuery(api.reviews.get, {
+  reviewId: reviewId
+});
+```
+
+<ParamField path="reviewId" type="Id<reviews>" required>
+  Review ID
+</ParamField>
+
+### getDetailed
+
+Fetches a review with author and show details.
+
+```typescript
+const detailed = await ctx.runQuery(api.reviews.getDetailed, {
+  reviewId: reviewId
+});
+```
+
+<ParamField path="reviewId" type="Id<reviews>" required>
+  Review ID
+</ParamField>
+
+Returns review with public author info and show details.
+
+### listForShow
+
+Lists reviews for a show.
+
+```typescript
+const reviews = await ctx.runQuery(api.reviews.listForShow, {
+  showId: showId,
+  limit: 50
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### listForShowDetailed
+
+Lists reviews for a show with author details and pagination.
+
+```typescript
+const page = await ctx.runQuery(api.reviews.listForShowDetailed, {
+  showId: showId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+Returns show-level reviews only (filters out episode reviews).
+
+### listForUser
+
+Lists reviews by a user.
+
+```typescript
+const reviews = await ctx.runQuery(api.reviews.listForUser, {
+  userId: userId,
+  limit: 50
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={50}>
+  Max results (max 100)
+</ParamField>
+
+### listForUserDetailed
+
+Lists reviews by a user with show details and pagination.
+
+```typescript
+const page = await ctx.runQuery(api.reviews.listForUserDetailed, {
+  userId: userId,
+  paginationOpts: { numItems: 20, cursor: null }
+});
+```
+
+<ParamField path="userId" type="Id<users>" required>
+  User ID
+</ParamField>
+
+<ParamField path="paginationOpts" type="PaginationOpts" required>
+  Pagination options
+</ParamField>
+
+## Episode Reviews
+
+### getMyEpisodeRatings
+
+Gets all episode ratings for a show by the current user.
+
+```typescript
+const ratings = await ctx.runQuery(api.reviews.getMyEpisodeRatings, {
+  showId: showId
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+### getMyEpisodeRating
+
+Gets the current user's rating for a specific episode.
+
+```typescript
+const rating = await ctx.runQuery(api.reviews.getMyEpisodeRating, {
+  showId: showId,
+  seasonNumber: 1,
+  episodeNumber: 1
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+### getEpisodeStats
+
+Gets aggregate rating stats for an episode.
+
+```typescript
+const stats = await ctx.runQuery(api.reviews.getEpisodeStats, {
+  showId: showId,
+  seasonNumber: 3,
+  episodeNumber: 9
+});
+// Returns: { averageRating: 4.8, reviewCount: 142 }
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+### listForEpisodeDetailed
+
+Lists reviews for a specific episode.
+
+```typescript
+const reviews = await ctx.runQuery(api.reviews.listForEpisodeDetailed, {
+  showId: showId,
+  seasonNumber: 3,
+  episodeNumber: 9,
+  limit: 20
+});
+```
+
+<ParamField path="showId" type="Id<shows>" required>
+  Show ID
+</ParamField>
+
+<ParamField path="seasonNumber" type="number" required>
+  Season number
+</ParamField>
+
+<ParamField path="episodeNumber" type="number" required>
+  Episode number
+</ParamField>
+
+<ParamField path="limit" type="number" optional default={20}>
+  Max results (max 50)
+</ParamField>
+
+Only returns reviews with text content.

@@ -1,0 +1,321 @@
+---
+title: Scripts
+description: Complete reference for all npm scripts in the Plotlist project
+---
+
+Plotlist includes a set of npm scripts for development, testing, type checking, linting, and running the app on different platforms.
+
+## Development Scripts
+
+### `npm start`
+
+Starts the Expo development server.
+
+```bash
+npm start
+```
+
+This opens the Expo CLI with an interactive menu:
+- Press `i` to launch iOS Simulator
+- Press `a` to launch Android Emulator  
+- Press `w` to open in web browser
+- Press `r` to reload the app
+- Press `m` to toggle menu
+- Scan QR code to open on a physical device with Expo Go
+
+**When to use:** Starting your development session, or when you want to choose the platform interactively.
+
+---
+
+### `npm run ios`
+
+Launches the app on iOS Simulator.
+
+```bash
+npm run ios
+```
+
+Runs `expo run:ios`, which builds and launches the app directly in the iOS Simulator. Requires Xcode and Command Line Tools to be installed.
+
+**When to use:** You're developing on macOS and want to go straight to iOS without the interactive menu.
+
+---
+
+### `npm run android`
+
+Launches the app on Android Emulator or connected device.
+
+```bash
+npm run android
+```
+
+Runs `expo run:android`, which builds and launches the app on an Android emulator or physical device connected via ADB. Requires Android Studio and an emulator or device.
+
+**When to use:** You're testing Android-specific behavior or want to bypass the Expo menu.
+
+---
+
+### `npm run web`
+
+Runs the app in a web browser.
+
+```bash
+npm run web
+```
+
+Runs `expo start --web`, which starts the Expo development server and opens the app at `http://localhost:19006` in your default browser.
+
+**When to use:** Quick iteration on UI without launching a simulator, or testing web-specific behavior.
+
+<Warning>
+Some React Native and Expo features (like haptics, contacts, secure storage) don't work on web. Use iOS or Android for full feature testing.
+</Warning>
+
+---
+
+## Backend Scripts
+
+### `npm run convex`
+
+Starts the Convex development server.
+
+```bash
+npm run convex
+```
+
+Runs `convex dev`, which:
+- Watches the `convex/` directory for changes
+- Automatically deploys schema, queries, mutations, and actions
+- Regenerates TypeScript types in `convex/_generated`
+- Streams logs from Convex functions
+
+**When to use:** Always run this in a separate terminal before starting the app. The app depends on Convex for auth, data, and backend logic.
+
+---
+
+### `npm run convex:codegen`
+
+Regenerates Convex TypeScript types without starting the dev server.
+
+```bash
+npm run convex:codegen
+```
+
+Runs `convex codegen`, which regenerates `convex/_generated/api.ts` and related type files based on your current schema and functions.
+
+**When to use:**
+- After pulling changes that modify Convex functions or schema
+- If types are out of sync and you don't want to restart the dev server
+- In CI/CD pipelines to generate types before running type checks
+
+---
+
+## Code Quality Scripts
+
+### `npm run typecheck`
+
+Runs TypeScript type checking without emitting files.
+
+```bash
+npm run typecheck
+```
+
+Runs `tsc --noEmit`, which checks for type errors across the entire codebase without generating JavaScript output.
+
+**When to use:**
+- Before committing changes
+- To verify types after refactoring
+- As part of your CI pipeline
+
+**Common errors:**
+- `Cannot find module 'convex/_generated/api'` → Run `npm run convex:codegen` first
+- `Type 'X' is not assignable to type 'Y'` → Fix type mismatches in your code
+
+---
+
+### `npm run lint`
+
+Runs ESLint to check code style and catch common mistakes.
+
+```bash
+npm run lint
+```
+
+Runs `eslint .` using the configuration in `eslint.config.js`. Plotlist uses:
+- `@eslint/js` and `typescript-eslint` for TypeScript linting
+- `@convex-dev/eslint-plugin` for Convex-specific rules
+
+**When to use:**
+- Before committing changes
+- To enforce consistent code style across the team
+- To catch common bugs like unused variables or missing dependencies
+
+**Auto-fix:** Run `npm run lint -- --fix` to automatically fix issues where possible.
+
+---
+
+## Testing Scripts
+
+### `npm run test`
+
+Runs all Jest tests.
+
+```bash
+npm run test
+```
+
+Runs `TZ=UTC jest --runInBand`, which:
+- Sets timezone to UTC for consistent date/time formatting
+- Runs tests sequentially (`--runInBand`) to avoid race conditions
+- Executes all test files in the `tests/` directory
+
+**When to use:**
+- Before committing changes
+- To verify your changes didn't break existing functionality
+- In CI to validate pull requests
+
+See the [Testing Guide](/development/testing) for more details.
+
+---
+
+### `npm run test:watch`
+
+Runs Jest in watch mode.
+
+```bash
+npm run test:watch
+```
+
+Runs `TZ=UTC jest --watch`, which re-runs tests automatically when files change. Provides an interactive menu for filtering and re-running tests.
+
+**When to use:**
+- During active development
+- When writing or debugging tests
+- For quick feedback on test failures
+
+**Interactive commands:**
+- Press `a` to run all tests
+- Press `f` to run only failed tests
+- Press `p` to filter by filename pattern
+- Press `t` to filter by test name pattern
+- Press `q` to quit watch mode
+
+---
+
+## Combined Scripts
+
+### `npm run check`
+
+Runs type checking, linting, and tests in sequence.
+
+```bash
+npm run check
+```
+
+Runs:
+1. `npm run typecheck`
+2. `npm run lint`
+3. `npm run test`
+
+If any step fails, the script stops and returns a non-zero exit code.
+
+**When to use:**
+- Before committing or pushing changes
+- To verify all quality checks pass
+- In CI/CD pipelines to validate pull requests
+
+**Time-saving tip:** Run `npm run check` before opening a PR to catch issues early.
+
+---
+
+## Script Combinations
+
+Here are common workflows combining multiple scripts:
+
+### Full Development Setup
+
+```bash
+# Terminal 1: Start Convex
+npm run convex
+
+# Terminal 2: Start Expo
+npm start
+```
+
+### Pre-Commit Workflow
+
+```bash
+# Regenerate types if Convex code changed
+npm run convex:codegen
+
+# Run all quality checks
+npm run check
+
+# If linting fails, auto-fix and re-check
+npm run lint -- --fix
+npm run check
+```
+
+### Platform-Specific Testing
+
+```bash
+# Test on iOS
+npm run ios
+
+# Test on Android in parallel (separate terminal)
+npm run android
+
+# Monitor Convex logs (separate terminal)
+npm run convex
+```
+
+### CI/CD Simulation
+
+```bash
+# Simulate what CI runs
+npm install
+npm run convex:codegen
+npm run check
+```
+
+## Troubleshooting
+
+### Scripts Fail with "Command Not Found"
+
+**Solution:** Ensure dependencies are installed:
+
+```bash
+npm install
+```
+
+### Convex Types Not Generated
+
+**Solution:** Run code generation manually:
+
+```bash
+npm run convex:codegen
+```
+
+### Tests Fail with Module Not Found
+
+**Solution:** Clear Jest cache and reinstall:
+
+```bash
+npx jest --clearCache
+npm install
+npm run test
+```
+
+### Lint Errors After Pulling Changes
+
+**Solution:** Auto-fix formatting issues:
+
+```bash
+npm run lint -- --fix
+```
+
+## Next Steps
+
+- [Run the App Locally](/development/running-locally) to start development
+- [Run Tests](/development/testing) to learn about the testing workflow
+- [Review the Architecture](/architecture/overview) to understand the codebase structure

@@ -1,0 +1,875 @@
+---
+title: 'Data Model'
+description: 'Complete database schema with tables, indexes, and relationships'
+---
+
+## Schema Overview
+
+Plotlist's database schema is defined in `convex/schema.ts:1-475` using Convex's type-safe schema builder.
+
+### Schema Categories
+
+<CardGroup cols={2}>
+  <Card title="Core Tables" icon="database">
+    Users, shows, watch states, logs, episode progress
+  </Card>
+  <Card title="Social Tables" icon="users">
+    Follows, reviews, likes, comments, feed items
+  </Card>
+  <Card title="Content Tables" icon="list">
+    Lists, list items, contacts, reports
+  </Card>
+  <Card title="Cache Tables" icon="clock">
+    TMDB caches, release calendar, embeddings
+  </Card>
+</CardGroup>
+
+## Core Tables
+
+### users
+
+Extends Convex Auth's base user table with profile and stats.
+
+**Location**: `convex/schema.ts:23-79`
+
+```typescript
+users: defineTable({
+  // Convex Auth fields
+  name: v.optional(v.string()),
+  image: v.optional(v.string()),
+  email: v.optional(v.string()),
+  phone: v.optional(v.string()),
+  phoneHash: v.optional(v.string()),
+  isAdmin: v.optional(v.boolean()),
+  
+  // Profile fields
+  username: v.optional(v.string()),
+  displayName: v.optional(v.string()),
+  bio: v.optional(v.string()),
+  avatarStorageId: v.optional(v.id("_storage")),
+  searchText: v.optional(v.string()),
+  
+  // Timestamps
+  createdAt: v.optional(v.number()),
+  lastSeenAt: v.optional(v.number()),
+  
+  // Denormalized counts
+  countsFollowers: v.optional(v.number()),
+  countsFollowing: v.optional(v.number()),
+  countsReviews: v.optional(v.number()),
+  countsLogs: v.optional(v.number()),
+  countsLists: v.optional(v.number()),
+  countsWatchlist: v.optional(v.number()),
+  countsWatching: v.optional(v.number()),
+  countsCompleted: v.optional(v.number()),
+  countsDropped: v.optional(v.number()),
+  countsTotalShows: v.optional(v.number()),
+  
+  // Onboarding
+  onboardingStep: v.optional(v.union(
+    v.literal("profile"),
+    v.literal("follow"),
+    v.literal("shows"),
+    v.literal("complete")
+  )),
+  onboardingCompletedAt: v.optional(v.number()),
+  
+  // Preferences
+  favoriteShowIds: v.optional(v.array(v.id("shows"))),
+  favoriteGenres: v.optional(v.array(v.string())),
+  profileVisibility: v.optional(ProfileVisibility),
+  releaseCalendarPreferences: v.optional(v.object({
+    selectedProviders: v.array(v.string()),
+  })),
+})
+```
+
+**Indexes**:
+- `email` - Find user by email
+- `phone` - Find user by phone
+- `by_phoneHash` - Contact matching
+- `by_username` - Username lookup
+- `by_createdAt` - Newest users first
+- `by_lastSeenAt` - Active users
+
+**Search Index**: `search_users` on `searchText` field
+
+**Key relationships**:
+- Has many: `watchStates`, `watchLogs`, `reviews`, `lists`, `follows`
+- Belongs to: None (root entity)
+
+---
+
+### shows
+
+TV show catalog, primarily sourced from TMDB.
+
+**Location**: `convex/schema.ts:81-104`
+
+```typescript
+shows: defineTable({
+  externalSource: v.string(),        // "tmdb"
+  externalId: v.string(),            // TMDB show ID
+  title: v.string(),
+  originalTitle: v.optional(v.string()),
+  year: v.optional(v.number()),
+  overview: v.optional(v.string()),
+  posterUrl: v.optional(v.string()),
+  backdropUrl: v.optional(v.string()),
+  genreIds: v.optional(v.array(v.number())),
+  originalLanguage: v.optional(v.string()),
+  originCountries: v.optional(v.array(v.string())),
+  tmdbPopularity: v.optional(v.number()),
+  tmdbVoteAverage: v.optional(v.number()),
+  tmdbVoteCount: v.optional(v.number()),
+  searchText: v.string(),            // For full-text search
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_external` - Lookup by (source, externalId) pair
+
+**Search Index**: `search_shows` on `searchText` field
+
+**Key relationships**:
+- Has many: `watchStates`, `reviews`, `listItems`, `episodeProgress`
+- Referenced by: `releaseEvents`, `showEmbeddings`
+
+---
+
+### watchStates
+
+User's current status for a show (watchlist, watching, completed, dropped).
+
+**Location**: `convex/schema.ts:106-113`
+
+```typescript
+watchStates: defineTable({
+  userId: v.id("users"),
+  showId: v.id("shows"),
+  status: v.union(
+    v.literal("watchlist"),
+    v.literal("watching"),
+    v.literal("completed"),
+    v.literal("dropped")
+  ),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_user_updatedAt` - User's shows sorted by update time
+- `by_user_show` - Unique constraint on (userId, showId)
+
+**Unique constraint**: One watchState per user per show
+
+---
+
+### watchLogs
+
+Log entries for watched episodes or full shows.
+
+**Location**: `convex/schema.ts:115-126`
+
+```typescript
+watchLogs: defineTable({
+  userId: v.id("users"),
+  showId: v.id("shows"),
+  watchedAt: v.number(),
+  note: v.optional(v.string()),
+  seasonNumber: v.optional(v.number()),    // If episode log
+  episodeNumber: v.optional(v.number()),   // If episode log
+  episodeTitle: v.optional(v.string()),
+})
+```
+
+**Indexes**:
+- `by_user_watchedAt` - User's log chronologically
+- `by_show_watchedAt` - All logs for a show
+- `by_watchedAt` - Global activity feed
+
+**Types**:
+- **Full show log**: No season/episode (just finished a show)
+- **Episode log**: Has seasonNumber and episodeNumber
+
+---
+
+### episodeProgress
+
+Episode-level watch tracking for "up next" feature.
+
+**Location**: `convex/schema.ts:128-142`
+
+```typescript
+episodeProgress: defineTable({
+  userId: v.id("users"),
+  showId: v.id("shows"),
+  seasonNumber: v.number(),
+  episodeNumber: v.number(),
+  watchedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_user_show` - All progress for a user + show
+- `by_user_watchedAt` - Recently watched episodes
+- `by_user_show_season_episode` - Check if specific episode watched
+
+**Note**: Each episode creates a separate record (no arrays).
+
+---
+
+## Social Tables
+
+### reviews
+
+User reviews and ratings for shows or episodes.
+
+**Location**: `convex/schema.ts:144-160`
+
+```typescript
+reviews: defineTable({
+  authorId: v.id("users"),
+  showId: v.id("shows"),
+  rating: v.number(),                      // 0.5 to 5.0
+  reviewText: v.optional(v.string()),
+  spoiler: v.boolean(),
+  seasonNumber: v.optional(v.number()),    // If episode review
+  episodeNumber: v.optional(v.number()),   // If episode review
+  episodeTitle: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.optional(v.number()),
+})
+```
+
+**Indexes**:
+- `by_show_createdAt` - Reviews for a show
+- `by_author_createdAt` - User's reviews
+- `by_author_show` - Check if user reviewed show
+- `by_createdAt` - Global review feed
+- `by_show_episode` - Reviews for specific episode
+
+---
+
+### follows
+
+Social following relationships.
+
+**Location**: `convex/schema.ts:162-169`
+
+```typescript
+follows: defineTable({
+  followerId: v.id("users"),   // User doing the following
+  followeeId: v.id("users"),   // User being followed
+  createdAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_follower_createdAt` - Who user is following
+- `by_followee_createdAt` - User's followers
+- `by_pair` - Check if A follows B
+
+---
+
+### likes
+
+Likes on reviews, logs, and lists.
+
+**Location**: `convex/schema.ts:185-193`
+
+```typescript
+likes: defineTable({
+  userId: v.id("users"),
+  targetType: v.union(
+    v.literal("review"),
+    v.literal("log"),
+    v.literal("list")
+  ),
+  targetId: v.string(),  // ID of the review/log/list
+  createdAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_user_createdAt` - User's likes
+- `by_target_createdAt` - Likes on specific item
+- `by_user_target` - Check if user liked item
+
+---
+
+### comments
+
+Comments on reviews, logs, and lists.
+
+**Location**: `convex/schema.ts:195-203`
+
+```typescript
+comments: defineTable({
+  authorId: v.id("users"),
+  targetType: v.union(
+    v.literal("review"),
+    v.literal("log"),
+    v.literal("list")
+  ),
+  targetId: v.string(),
+  text: v.string(),
+  createdAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_target_createdAt` - Comments on item
+- `by_author_createdAt` - User's comments
+
+---
+
+### feedItems
+
+Pre-computed activity feed for followed users.
+
+**Location**: `convex/schema.ts:224-234`
+
+```typescript
+feedItems: defineTable({
+  ownerId: v.id("users"),     // User who sees this in feed
+  actorId: v.id("users"),     // User who performed the action
+  type: v.union(
+    v.literal("review"),
+    v.literal("log")
+  ),
+  targetId: v.string(),       // Review/log ID
+  showId: v.id("shows"),
+  timestamp: v.number(),       // When action happened
+  createdAt: v.number(),       // When feed item created
+})
+```
+
+**Indexes**:
+- `by_owner_timestamp` - User's feed chronologically
+- `by_target` - Find feed items for specific content
+
+**Note**: Feed items are denormalized for fast reads.
+
+---
+
+## Content Tables
+
+### lists
+
+User-curated show lists (public or private).
+
+**Location**: `convex/schema.ts:205-213`
+
+```typescript
+lists: defineTable({
+  ownerId: v.id("users"),
+  title: v.string(),
+  description: v.optional(v.string()),
+  isPublic: v.boolean(),
+  coverStorageId: v.optional(v.id("_storage")),  // Cover image
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_owner_updatedAt` - User's lists by update time
+
+---
+
+### listItems
+
+Shows in a list with explicit ordering.
+
+**Location**: `convex/schema.ts:215-222`
+
+```typescript
+listItems: defineTable({
+  listId: v.id("lists"),
+  showId: v.id("shows"),
+  position: v.number(),      // 0-based ordering
+  addedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_list_position` - Items in list order
+- `by_list_show` - Check if show in list
+
+---
+
+### contactSyncEntries
+
+Hashed phone contacts for friend discovery.
+
+**Location**: `convex/schema.ts:171-183`
+
+```typescript
+contactSyncEntries: defineTable({
+  ownerId: v.id("users"),
+  sourceRecordId: v.optional(v.string()),   // Device contact ID
+  displayName: v.string(),
+  contactHash: v.string(),                  // Hashed phone number
+  matchedUserId: v.optional(v.id("users")), // If found on platform
+  invitedAt: v.optional(v.number()),        // If SMS invite sent
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_owner_updatedAt` - User's contacts
+- `by_owner_contactHash` - Dedupe contacts
+- `by_matchedUserId` - Reverse lookup: who has this user as contact
+
+**Privacy**: Raw phone numbers are **never** stored - only hashes.
+
+---
+
+### reports
+
+Content moderation queue.
+
+**Location**: `convex/schema.ts:457-467`
+
+```typescript
+reports: defineTable({
+  reporterId: v.id("users"),
+  targetType: v.union(
+    v.literal("review"),
+    v.literal("log"),
+    v.literal("list")
+  ),
+  targetId: v.string(),
+  reason: v.optional(v.string()),
+  createdAt: v.number(),
+  status: v.union(
+    v.literal("open"),
+    v.literal("resolved")
+  ),
+  resolvedAt: v.optional(v.number()),
+  resolvedBy: v.optional(v.id("users")),
+  action: v.optional(v.union(
+    v.literal("dismiss"),
+    v.literal("delete")
+  )),
+})
+```
+
+**Indexes**:
+- `by_reporter_createdAt` - User's reports
+
+---
+
+## Cache Tables
+
+### TMDB Caches
+
+Three cache types for TMDB API responses:
+
+#### tmdbDetailsCache
+
+**Location**: `convex/schema.ts:236-244`
+
+```typescript
+tmdbDetailsCache: defineTable({
+  externalSource: v.string(),
+  externalId: v.string(),
+  payload: v.any(),          // Full TMDB response
+  fetchedAt: v.number(),
+  expiresAt: v.number(),     // TTL: 24 hours
+})
+```
+
+**Indexes**: `by_external`, `by_expiresAt`
+
+**Used for**: Show details, season data, cast/crew
+
+#### tmdbSearchCache
+
+**Location**: `convex/schema.ts:246-253`
+
+```typescript
+tmdbSearchCache: defineTable({
+  query: v.string(),
+  results: v.any(),
+  fetchedAt: v.number(),
+  expiresAt: v.number(),     // TTL: 1 hour
+})
+```
+
+**Indexes**: `by_query`, `by_expiresAt`
+
+**Used for**: Search results
+
+#### tmdbListCache
+
+**Location**: `convex/schema.ts:255-262`
+
+```typescript
+tmdbListCache: defineTable({
+  category: v.string(),      // "trending", "popular", etc.
+  results: v.any(),
+  fetchedAt: v.number(),
+  expiresAt: v.number(),     // TTL: 6 hours
+})
+```
+
+**Indexes**: `by_category`, `by_expiresAt`
+
+**Used for**: Discovery rails (trending, popular, etc.)
+
+---
+
+### Release Calendar Tables
+
+#### releaseEvents
+
+Upcoming episode releases.
+
+**Location**: `convex/schema.ts:335-348`
+
+```typescript
+releaseEvents: defineTable({
+  showId: v.id("shows"),
+  airDate: v.string(),              // "2026-03-15"
+  airDateTs: v.number(),            // Unix timestamp
+  seasonNumber: v.number(),
+  episodeNumber: v.number(),
+  episodeTitle: v.optional(v.string()),
+  isPremiere: v.boolean(),          // Series premiere
+  isReturningSeason: v.boolean(),   // New season of existing show
+  isSeasonFinale: v.boolean(),
+  isSeriesFinale: v.boolean(),
+})
+```
+
+**Indexes**:
+- `by_show_airDateTs` - Show's upcoming episodes
+- `by_airDateTs` - Global calendar view
+
+#### showReleaseSyncState
+
+Tracks refresh status for each show's release data.
+
+**Location**: `convex/schema.ts:317-333`
+
+```typescript
+showReleaseSyncState: defineTable({
+  showId: v.id("shows"),
+  syncedAt: v.optional(v.number()),
+  expiresAt: v.optional(v.number()),
+  status: v.union(
+    v.literal("idle"),
+    v.literal("scheduled"),
+    v.literal("running"),
+    v.literal("ready"),
+    v.literal("failed")
+  ),
+  lastError: v.optional(v.string()),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_showId` - Lookup sync state
+- `by_status_updatedAt` - Find stale/failed syncs
+- `by_expiresAt` - Refresh expired data
+
+---
+
+## Embedding Tables
+
+For AI-powered recommendations.
+
+### showEmbeddings
+
+Vector embeddings for all shows.
+
+**Location**: `convex/schema.ts:350-375`
+
+```typescript
+showEmbeddings: defineTable({
+  showId: v.id("shows"),
+  externalSource: v.string(),
+  externalId: v.string(),
+  embeddingVersion: v.string(),          // "v1"
+  model: v.string(),                     // "text-embedding-004"
+  dimensions: v.number(),                // 1536
+  inputText: v.string(),                 // Text used to generate embedding
+  inputHash: v.string(),                 // Hash for deduplication
+  similarityEmbedding: v.array(v.float64()),
+  retrievalEmbedding: v.array(v.float64()),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_showId` - Get embedding for show
+- `by_external` - Lookup by TMDB ID
+- `by_version_updatedAt` - Find outdated embeddings
+
+**Vector Indexes**:
+- `by_similarity_embedding` - Find similar shows
+- `by_retrieval_embedding` - Semantic search
+
+Both vector indexes are 1536 dimensions and filter by `embeddingVersion`.
+
+---
+
+### userTasteProfiles
+
+User preference vectors for personalized recommendations.
+
+**Location**: `convex/schema.ts:437-455`
+
+```typescript
+userTasteProfiles: defineTable({
+  userId: v.id("users"),
+  embeddingVersion: v.string(),
+  signalFingerprint: v.string(),         // Hash of signals used
+  favoriteShowIds: v.array(v.id("shows")),
+  favoriteThemes: v.array(v.string()),
+  positiveShowIds: v.array(v.id("shows")),  // Liked shows
+  negativeShowIds: v.array(v.id("shows")),  // Disliked shows
+  similarityEmbedding: v.array(v.float64()),
+  updatedAt: v.number(),
+  createdAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_userId` - Get user's profile
+- `by_updatedAt` - Find stale profiles
+
+**Vector Index**: `by_similarity_embedding` - Find similar-taste users
+
+---
+
+### userTasteCaches
+
+Cached recommendation results.
+
+**Location**: `convex/schema.ts:404-427`
+
+```typescript
+userTasteCaches: defineTable({
+  userId: v.id("users"),
+  themeKey: v.string(),              // "comfort_comedy", "dark_drama", etc.
+  embeddingVersion: v.string(),
+  signalFingerprint: v.string(),
+  recommendations: v.array(v.object({
+    showId: v.id("shows"),
+    title: v.string(),
+    year: v.optional(v.number()),
+    posterUrl: v.optional(v.string()),
+    overview: v.optional(v.string()),
+    reason: v.string(),              // Why recommended
+    score: v.number(),               // Relevance score
+  })),
+  positiveShowIds: v.array(v.id("shows")),
+  negativeShowIds: v.array(v.id("shows")),
+  expiresAt: v.number(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_user_theme` - Get cached recommendations
+- `by_user_updatedAt` - Find expired caches
+
+---
+
+## Background Job Tables
+
+### tmdbImportJobs
+
+Bulk TMDB catalog import jobs.
+
+**Location**: `convex/schema.ts:264-288`
+
+```typescript
+tmdbImportJobs: defineTable({
+  kind: v.literal("top_tv"),
+  status: v.union(
+    v.literal("queued"),
+    v.literal("running"),
+    v.literal("completed"),
+    v.literal("failed")
+  ),
+  requestedBy: v.optional(v.id("users")),
+  targetCount: v.number(),
+  pageSize: v.number(),
+  maxPage: v.number(),
+  nextPage: v.number(),
+  pagesProcessed: v.number(),
+  showsProcessed: v.number(),
+  totalPages: v.optional(v.number()),
+  startedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
+  failedAt: v.optional(v.number()),
+  error: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+```
+
+**Indexes**:
+- `by_createdAt` - Job history
+- `by_status_createdAt` - Active jobs
+
+---
+
+### rateLimits
+
+Rate limit tracking.
+
+**Location**: `convex/schema.ts:469-473`
+
+```typescript
+rateLimits: defineTable({
+  key: v.string(),       // "review:{userId}"
+  count: v.number(),     // Current count
+  resetAt: v.number(),   // When to reset counter
+})
+```
+
+**Indexes**: `by_key`
+
+---
+
+## Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ watchStates : has
+    users ||--o{ watchLogs : has
+    users ||--o{ episodeProgress : has
+    users ||--o{ reviews : writes
+    users ||--o{ lists : owns
+    users ||--o{ follows : "follows/followed_by"
+    users ||--o{ likes : has
+    users ||--o{ comments : writes
+    users ||--o{ feedItems : sees
+    users ||--o{ contactSyncEntries : has
+    users ||--o{ reports : files
+    users ||--o| userTasteProfiles : has
+    users ||--o{ userTasteCaches : has
+    
+    shows ||--o{ watchStates : tracked_by
+    shows ||--o{ watchLogs : logged_in
+    shows ||--o{ episodeProgress : has_progress
+    shows ||--o{ reviews : reviewed_in
+    shows ||--o{ listItems : appears_in
+    shows ||--o{ releaseEvents : has_episodes
+    shows ||--o| showEmbeddings : has_embedding
+    shows ||--o| showReleaseSyncState : has_sync_state
+    
+    lists ||--o{ listItems : contains
+    
+    reviews ||--o{ likes : liked_by
+    reviews ||--o{ comments : commented_on
+    
+    feedItems }o--|| shows : references
+    feedItems }o--|| users : "actor"
+```
+
+## Common Query Patterns
+
+### Get user's watching shows
+
+```typescript
+const watching = await ctx.db
+  .query("watchStates")
+  .withIndex("by_user_updatedAt", (q) => q.eq("userId", userId))
+  .filter((q) => q.eq(q.field("status"), "watching"))
+  .order("desc")
+  .collect();
+```
+
+### Get show reviews (no spoilers)
+
+```typescript
+const reviews = await ctx.db
+  .query("reviews")
+  .withIndex("by_show_createdAt", (q) => q.eq("showId", showId))
+  .filter((q) => q.eq(q.field("spoiler"), false))
+  .order("desc")
+  .take(20);
+```
+
+### Check if user follows another
+
+```typescript
+const follow = await ctx.db
+  .query("follows")
+  .withIndex("by_pair", (q) => 
+    q.eq("followerId", currentUserId).eq("followeeId", targetUserId)
+  )
+  .unique();
+
+const isFollowing = follow !== null;
+```
+
+### Get user's activity feed
+
+```typescript
+const feed = await ctx.db
+  .query("feedItems")
+  .withIndex("by_owner_timestamp", (q) => q.eq("ownerId", userId))
+  .order("desc")
+  .take(50);
+```
+
+### Search shows
+
+```typescript
+const results = await ctx.db
+  .query("shows")
+  .withSearchIndex("search_shows", (q) => q.search("searchText", query))
+  .take(20);
+```
+
+### Find similar shows (vector search)
+
+```typescript
+const similar = await ctx.db
+  .query("showEmbeddings")
+  .withVectorIndex("by_similarity_embedding", (q) =>
+    q.similar("similarityEmbedding", queryVector, 10)
+      .filter((f) => f.eq("embeddingVersion", "v1"))
+  )
+  .collect();
+```
+
+## Schema Migration Notes
+
+Convex handles schema evolution automatically:
+
+- **Adding fields**: New optional fields work immediately
+- **Required fields**: Add as optional first, backfill, then make required
+- **Renaming fields**: Add new field, copy data, remove old field
+- **Indexes**: Can add/remove without downtime
+
+See [Convex Schema Migration](https://docs.convex.dev/database/schemas) guide.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Backend Functions" icon="server" href="/architecture/backend">
+    Learn how to query and mutate this data
+  </Card>
+  <Card title="API Reference" icon="code" href="/backend/users">
+    Browse all available database operations
+  </Card>
+  <Card title="Client Usage" icon="mobile" href="/architecture/client">
+    See how the client uses this schema
+  </Card>
+  <Card title="Convex Docs" icon="book" href="https://docs.convex.dev">
+    Official Convex schema documentation
+  </Card>
+</CardGroup>

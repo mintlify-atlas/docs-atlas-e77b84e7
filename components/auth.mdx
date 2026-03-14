@@ -1,0 +1,266 @@
+---
+title: "Auth Components"
+description: "Authentication, authorization, and onboarding UI components"
+---
+
+## AuthGate
+
+A top-level component that handles authentication state and routing. Wraps the entire app to ensure users are authenticated before accessing protected routes.
+
+**Location**: `source/components/AuthGate.tsx`
+
+### Usage
+
+```tsx
+import { AuthGate } from "./components/AuthGate";
+
+function App() {
+  return (
+    <AuthGate>
+      <YourApp />
+    </AuthGate>
+  );
+}
+```
+
+### Features
+
+- **Route Protection**: Redirects unauthenticated users to sign-in
+- **Onboarding Flow**: Manages multi-step onboarding (profile → follow → shows)
+- **Profile Initialization**: Ensures user profile exists in database
+- **Platform-Specific**: Web allows unauthenticated access
+- **Loading States**: Shows `LoadingScreen` during auth checks
+
+### Route Logic
+
+The component handles several routing scenarios:
+
+1. **Unauthenticated users** (mobile) → `/sign-in`
+2. **Users needing onboarding** → Appropriate onboarding step:
+   - `/(onboarding)/profile`
+   - `/(onboarding)/follow`
+   - `/(onboarding)/shows`
+3. **Completed users on auth routes** → `/home`
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `children` | `ReactNode` | App content to render when authenticated |
+
+### Implementation Details
+
+```tsx
+export function AuthGate({ children }: { children: ReactNode }) {
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip");
+  const ensureProfile = useMutation(api.users.ensureProfile);
+
+  // Route protection logic
+  useEffect(() => {
+    if (isLoading || isProfileLoading) return;
+    
+    if (!isAuthenticated && !inAuthGroup && Platform.OS !== "web") {
+      router.replace("/sign-in");
+      return;
+    }
+    // ... additional routing logic
+  }, [isAuthenticated, isLoading, pathname]);
+
+  if (isLoading || isProfileLoading) {
+    return <LoadingScreen />;
+  }
+
+  return <>{children}</>;
+}
+```
+
+---
+
+## AuthErrorBoundary
+
+An error boundary component that catches authentication errors and redirects to sign-in.
+
+**Location**: `source/components/AuthErrorBoundary.tsx`
+
+### Usage
+
+```tsx
+import { AuthErrorBoundary } from "./components/AuthErrorBoundary";
+
+function App() {
+  return (
+    <AuthErrorBoundary>
+      <YourProtectedContent />
+    </AuthErrorBoundary>
+  );
+}
+```
+
+### Features
+
+- Catches `ConvexError` authentication failures
+- Clears stored auth tokens on error
+- Redirects to sign-in page
+- Shows loading screen during redirect
+
+### Props
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `children` | `ReactNode` | Content protected by error boundary |
+
+### Error Detection
+
+The component detects auth errors from:
+
+- `ConvexError` with "Not authenticated" message
+- Generic `Error` objects containing "not authenticated"
+
+```tsx
+function isAuthError(error: unknown): boolean {
+  if (error instanceof ConvexError) {
+    const data = error.data;
+    return (
+      data === "Not authenticated" ||
+      (typeof data === "string" && data.toLowerCase().includes("authenticated"))
+    );
+  }
+  if (error instanceof Error) {
+    return error.message.toLowerCase().includes("not authenticated");
+  }
+  return false;
+}
+```
+
+---
+
+## OnboardingHeader
+
+A header component for multi-step onboarding screens with progress indication.
+
+**Location**: `source/components/OnboardingHeader.tsx`
+
+### Usage
+
+```tsx
+<OnboardingHeader
+  step={1}
+  totalSteps={3}
+  title="Create your profile"
+  description="Tell us a bit about yourself"
+  onSkip={() => router.push("/next-step")}
+/>
+```
+
+### Props
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `step` | `number` | Yes | Current step number (1-indexed) |
+| `totalSteps` | `number` | Yes | Total number of onboarding steps |
+| `title` | `string` | Yes | Step title |
+| `description` | `string` | No | Optional description text |
+| `onSkip` | `() => void` | Yes | Callback when "Skip for now" is pressed |
+
+### UI Structure
+
+```tsx
+<View className="gap-3 px-6 pt-6">
+  {/* Progress indicator and skip button */}
+  <View className="flex-row items-center justify-between">
+    <Text className="text-xs font-semibold uppercase tracking-widest text-text-tertiary">
+      Step {step} of {totalSteps}
+    </Text>
+    <Pressable onPress={onSkip}>
+      <Text className="text-sm font-semibold text-text-tertiary">Skip for now</Text>
+    </Pressable>
+  </View>
+  
+  {/* Title */}
+  <Text className="text-3xl font-bold tracking-tight text-text-primary">
+    {title}
+  </Text>
+  
+  {/* Optional description */}
+  {description && (
+    <Text className="text-sm text-text-tertiary">{description}</Text>
+  )}
+</View>
+```
+
+### Example: Complete Onboarding Flow
+
+```tsx
+// Step 1: Profile
+<OnboardingHeader
+  step={1}
+  totalSteps={3}
+  title="Create your profile"
+  description="Choose a username and add a profile picture"
+  onSkip={handleSkipProfile}
+/>
+
+// Step 2: Follow Users
+<OnboardingHeader
+  step={2}
+  totalSteps={3}
+  title="Follow friends"
+  description="Connect with people who share your taste in TV"
+  onSkip={handleSkipFollow}
+/>
+
+// Step 3: Add Shows
+<OnboardingHeader
+  step={3}
+  totalSteps={3}
+  title="Rate some shows"
+  description="Help us understand what you like to watch"
+  onSkip={handleSkipShows}
+/>
+```
+
+## Best Practices
+
+### AuthGate Placement
+
+Place `AuthGate` at the root of your app, outside navigation:
+
+```tsx
+function Root() {
+  return (
+    <ConvexProvider client={convex}>
+      <AuthErrorBoundary>
+        <AuthGate>
+          <Navigation />
+        </AuthGate>
+      </AuthErrorBoundary>
+    </ConvexProvider>
+  );
+}
+```
+
+### Error Boundary Nesting
+
+Wrap `AuthGate` with `AuthErrorBoundary` to catch auth errors:
+
+```tsx
+<AuthErrorBoundary>
+  <AuthGate>
+    <App />
+  </AuthGate>
+</AuthErrorBoundary>
+```
+
+### Onboarding State Management
+
+Track onboarding progress in user profile:
+
+```tsx
+type OnboardingStep = "profile" | "follow" | "shows" | "complete";
+
+interface User {
+  onboardingStep: OnboardingStep;
+  // ... other fields
+}
+```
